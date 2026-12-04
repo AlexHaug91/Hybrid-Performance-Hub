@@ -92,7 +92,7 @@ def main():
                     assert page.locator('#logSaveStatus').get_attribute('data-save-state')=='draft'
                     nav('Innstillinger');page.locator('#languageChoice').select_option('en')
                     assert 'Offline files ready' in page.locator('#pwaStatus').text_content()
-                    for label in ['Overview','Plan','Log','Progress','Road to Pro','Nutrition','Settings']:
+                    for label in ['Overview','Plan','Log','Progress','Exercise Library','Nutrition','Settings']:
                         nav(label);assert not page.evaluate('document.documentElement.scrollWidth>innerWidth+1'),(width,label)
                     with page.expect_download() as event:page.get_by_role('button',name='↓ Export all data (.json)',exact=True).click()
                     backup=Path(event.value.path()).read_bytes()

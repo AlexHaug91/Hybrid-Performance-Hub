@@ -105,7 +105,7 @@ def main():
                 page.locator('.weeknav button').last.click()
                 assert 'MAN' in card('Intervaller').text_content()
                 assert page.locator('#planCards .workout-card').filter(has_text='Ekstra · kun denne uken').count()==0
-                for label in ['Oversikt','Plan','Logg','Progresjon','Road to Pro','Kosthold','Innstillinger']:
+                for label in ['Oversikt','Plan','Logg','Progresjon','Øvelsesbibliotek','Kosthold','Innstillinger']:
                     nav(label);assert not page.evaluate('document.documentElement.scrollWidth>innerWidth+1'),(width,label)
                 assert not errors,errors
                 print(f'PASS {width}x{height}: restore same ID/day/history, scoped move/skip, separate same-day extra logs/drafts, JSON/reload, failed-save retry; no JS errors',flush=True)

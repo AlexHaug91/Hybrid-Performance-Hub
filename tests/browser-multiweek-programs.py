@@ -149,7 +149,7 @@ def main():
     assert page.locator('#l4-0-0-value').input_value()=='73'
     assert page.locator('#logNotes').input_value()=='Behold denne programkladden'
     assert page.evaluate('data.workouts.slice(0,4)')==original
-    for label in ['Overview','Plan','Log','Progress','Road to Pro','Nutrition','Settings']:
+    for label in ['Overview','Plan','Log','Progress','Exercise Library','Nutrition','Settings']:
      nav(label);assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),label
     assert not errors,errors
     if width==393:

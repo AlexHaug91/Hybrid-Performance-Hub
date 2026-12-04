@@ -140,7 +140,7 @@ def main():
     assert page.locator('#logSessionBanner strong').text_content()=='HYROX'
     if width==393:page.screenshot(path='/tmp/hyrox-logging-393.png',full_page=True)
     assert page.locator('#logExercises script').count()==0  # user comment remains inert text
-    for label in ['Overview','Plan','Log','Progress','Road to Pro','Nutrition','Settings']:
+    for label in ['Overview','Plan','Log','Progress','Exercise Library','Nutrition','Settings']:
      nav(label);assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),label
     assert page.evaluate('defaultWorkouts')==original
     assert not errors,errors
