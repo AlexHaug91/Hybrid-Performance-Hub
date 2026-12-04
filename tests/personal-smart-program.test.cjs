@@ -51,6 +51,101 @@ function generate(a,overrides={},options={},seed='test-smart'){profile(a,overrid
 function proposal(a,overrides={},options={}){const result=generate(a,overrides,options);a.context.result=result;a.run('programDraft=result.program;smartDraft={programId:programDraft.id,workouts:result.workouts,profile:result.profile,options,saveProfile:false,setGoal:false,goalText:"Mitt program"};programWeekIndex=0');return result}
 function validResult(a,result){a.context.result=result;return a.run('validateBackup({...data,workouts:[...data.workouts,...result.workouts],programs:[...(data.programs||[]),result.program],draftsV4:logDrafts})')}
 
+// Available weekdays are an upper bound; only the requested number becomes scheduled.
+const availableWeekdays=[1,2,3,4,5,6,0];
+for(let sessions=2;sessions<=7;sessions++)for(let count=0;count<=7;count++)test(`profile availability: ${sessions} sessions / ${count} available days`,()=>{
+ const a=setup(),p=profile(a,{sessions,days:availableWeekdays.slice(0,count)});
+ if(count<sessions){
+  assert.throws(()=>a.run('validateTrainingProfile(profile)'),new RegExp(`minst ${sessions}.*valgt ${count}`));
+  a.context.options={name:'Too few days',length:6,startDate:'2027-01-04'};
+  assert.throws(()=>a.run('generateSmartProgram(profile,options,"unavailable")'),/Velg minst/);
+  assert.equal(a.storage.size,0);
+ }else{assert.deepEqual(a.snapshot('validateTrainingProfile(profile)'),p);validateProfileBackup(a,p)}
+});
+function validateProfileBackup(a,p){a.context.p=p;return a.run('validateBackup({...data,trainingProfile:p,draftsV4:logDrafts})')}
+function checkSchedule(a,r,available,sessions){
+ validResult(a,r);assert.equal(r.workouts.length,sessions);assert.equal(r.program.sessions.length,sessions*r.program.length);
+ for(let week=0;week<r.program.length;week++){
+  const entries=r.program.sessions.filter(s=>s.week===week),offsets=entries.map(s=>s.day);
+  assert.equal(entries.length,sessions);assert.equal(new Set(offsets).size,sessions);
+  assert.deepEqual(r.program.weeks[week].restDays,[0,1,2,3,4,5,6].filter(d=>!offsets.includes(d)));
+  for(const s of entries){
+   a.context.date=r.program.startDate;a.context.offset=week*7+s.day;
+   const weekday=a.run('parseDate(programDate(date,offset)).getDay()');
+   assert.ok(available.includes(weekday));assert.equal(s.plan.day,weekday);
+   assert.equal(r.workouts.find(w=>w.id===s.workoutId).day,weekday);
+  }
+ }
+ assert.deepEqual(r.profile.days,available);assert.deepEqual(r.program.generation.profile.days,available);
+}
+for(let sessions=2;sessions<=7;sessions++)for(let count=sessions;count<=7;count++)test(`generator schedules exactly ${sessions} of ${count} available weekdays`,()=>{
+ const a=setup(),days=availableWeekdays.slice(0,count),r=generate(a,{sessions,days});
+ const original=a.snapshot('profile');checkSchedule(a,r,days,sessions);
+ assert.deepEqual(a.snapshot('profile'),original);assert.equal(a.storage.size,0);
+ assert.deepEqual(a.snapshot('generateSmartProgram(profile,options,seed)'),r);
+ if(count===sessions)assert.deepEqual(r.program.sessions.filter(s=>s.week===0).map(s=>s.day),days.map(d=>(d+6)%7).sort((x,y)=>x-y));
+});
+for(const goal of Object.keys({muscle_gain:1,strength:1,weight_loss:1,endurance:1,hyrox:1,general:1}))for(const experience of ['beginner','some','experienced','very_experienced'])test(`five of seven days balances load: ${goal}/${experience}`,()=>{
+ const a=setup(),r=generate(a,{goal,experience,sessions:5,days:availableWeekdays});checkSchedule(a,r,availableWeekdays,5);
+ const week=r.program.sessions.filter(s=>s.week===0),moderate=week.filter(s=>s.plan.planning.effort==='moderate');
+ assert.ok(moderate.length<=(experience==='beginner'?2:3));
+ // Repeated weekly boundaries count as adjacent too.
+ for(const s of moderate)for(const prev of moderate)if(s!==prev&&(s.day-prev.day+7)%7===1){
+  const muscles=ex=>ex.librarySnapshot?.primaryMuscles||[]; // Warm-up and pauses are not catalog exercises.
+  assert.ok(!s.plan.exercises.some(e=>prev.plan.exercises.some(p=>muscles(e).some(m=>muscles(p).includes(m)))));
+ }
+ if(goal==='hyrox'&&experience!=='beginner')assert.equal(moderate.length,3);
+});
+for(const startDate of ['2026-12-27','2026-12-28','2026-12-29','2026-12-30','2026-12-31','2027-01-01','2027-01-02'])test('available days map correctly from program start '+startDate,()=>{
+ const a=setup(),days=[0,2,3,5,6],r=generate(a,{sessions:3,days},{startDate});checkSchedule(a,r,days,3);
+});
+test('all availability subsets choose only available days without mutating inputs',()=>{
+ const a=setup();a.run('testRoutines=Array.from({length:7},()=>({effort:"light",entries:[]}))');
+ for(let mask=1;mask<128;mask++){
+  const days=[0,1,2,3,4,5,6].filter(d=>mask&(1<<d));
+  for(let sessions=2;sessions<=days.length;sessions++){
+   a.context.available=days;a.context.count=sessions;
+   const result=a.snapshot('chooseSmartTrainingOffsets(available,count,"2027-01-04",testRoutines)');
+   assert.equal(result.length,sessions);assert.equal(new Set(result).size,sessions);
+   assert.ok(result.every(d=>days.includes((d+1)%7)));
+   assert.deepEqual(a.snapshot('available'),days);
+   assert.deepEqual(a.snapshot('chooseSmartTrainingOffsets([...available].reverse(),count,"2027-01-04",testRoutines)'),result);
+  }
+ }
+});
+for(const sessions of [2,3,4,5,6,7])test('rest spacing with all seven days available: '+sessions,()=>{
+ const a=setup(),r=generate(a,{sessions,days:availableWeekdays,preferences:['running']}),offsets=r.program.sessions.filter(s=>s.week===0).map(s=>s.day);
+ const gaps=offsets.map((d,i)=>(d-offsets[(i+sessions-1)%sessions]+7)%7||7);
+ assert.ok(Math.max(...gaps)-Math.min(...gaps)<=1,'rest is spread across the repeating week');
+ if(sessions===5){assert.equal(r.program.weeks[0].restDays.length,2);const rest=r.program.weeks[0].restDays;assert.ok(![1,6].includes(Math.abs(rest[0]-rest[1])),'two rest days are separated')}
+});
+test('changing session count never silently changes the selected availability',()=>{
+ const a=setup();a.run('editTrainingProfile()');const initial=a.snapshot('personalEditor.value.days');
+ for(const count of [7,2,5]){a.context.count=count;a.run('profileChange("sessions",count)');assert.deepEqual(a.snapshot('personalEditor.value.days'),initial)}
+ a.run('personalEditor.value.days=[0,1,2,3,4,5,6];profileChange("sessions",5)');assert.equal(a.snapshot('personalEditor.value.days.length'),7);
+});
+test('too few days gives clear Norwegian and English errors and keeps unsaved profile and old data',()=>{
+ const a=setup();profile(a,{sessions:5,days:[1,2,3,4]});a.run('persist();editTrainingProfile();personalEditor.value=structuredClone(profile)');
+ const raw=a.storage.get(MAIN),before=backup(a);
+ assert.equal(a.run('submitPersonalEditor()'),false);assert.match(a.alerts.at(-1),/minst 5.*valgt 4/);
+ a.run('uiLanguage="en"');assert.equal(a.run('submitPersonalEditor()'),false);assert.match(a.alerts.at(-1),/at least 5.*selected 4/);
+ assert.equal(a.storage.get(MAIN),raw);assert.deepEqual(backup(a),before);assert.deepEqual(a.snapshot('personalEditor.value'),a.snapshot('profile'));
+});
+test('saved exact-day program and started history are unchanged after expanding profile availability',()=>{
+ const a=setup();proposal(a,{sessions:5,days:[1,2,3,4,5]});a.run('smartDraft.saveProfile=true;saveProgram();setProgramActive(data.programs[0].id,true);occ=findOccurrence(data.programs[0].sessions[0].id);quickLog(occ.workoutId,occ.date,occ.id);toggleLogEntry(0,0,"done");saveLog("partial")');
+ const before=backup(a);profile(a,{sessions:5,days:availableWeekdays});assert.equal(a.run('saveTrainingProfile(profile)'),true);
+ const after=backup(a);delete before.trainingProfile;delete after.trainingProfile;assert.deepEqual(after,before);
+ const raw=a.storage.get(MAIN),b=setup(new Map(a.storage));assert.equal(b.storage.get(MAIN),raw);assert.deepEqual(backup(b),backup(a));validate(b);
+});
+test('more available days survive approval, JSON import, restart and storage failures',()=>{
+ const a=setup();proposal(a,{sessions:5,days:availableWeekdays});a.run('persist();smartDraft.saveProfile=true');
+ const before=backup(a),raw=a.storage.get(MAIN);a.blocked.add(MAIN);assert.equal(a.run('saveProgram()'),false);
+ assert.deepEqual(backup(a),before);assert.equal(a.storage.get(MAIN),raw);assert.equal(a.snapshot('smartDraft.profile.days.length'),7);
+ a.blocked.clear();assert.equal(a.run('saveProgram()'),true);const expected=backup(a);validate(a);
+ const b=setup();b.context.incoming=expected;b.run('storeImportedBackup(incoming,{...data,draftsV4:logDrafts})');
+ const c=setup(new Map(b.storage));assert.deepEqual(backup(c),expected);validate(c);
+});
+
 test('new installations are neutral while the exact old default catalog remains readable and unmodified',()=>{const a=setup(),fresh=a.snapshot('data');assert.ok(fresh.workouts.every(w=>w.location===''));assert.equal(a.snapshot('legacyDefaultWorkouts[0].location'),'Energihuset Express');assert.equal(a.storage.size,0);a.run('renderHome();renderNutrition();renderSettings()');for(const id of ['personalGoalCard','personalStartCard','nutritionStats','trainingProfileCard'])assert.doesNotMatch(a.fields.get(id).innerHTML,/Copenhagen|København|Men.s Open|Pro-progresjon|grøt|3000/);assert.deepEqual(a.snapshot('data'),fresh)});
 test('a legacy stored plan, Pro values, settings and own text survive startup exactly',()=>{const a=setup();const payload=a.snapshot('({...data,workouts:legacyDefaultWorkouts,pro:defaultPro.map(p=>({...p,current:111}))})');const raw=JSON.stringify(payload),storage=new Map([[MAIN,raw]]),b=setup(storage);assert.deepEqual(b.snapshot('data'),payload);assert.equal(b.storage.get(MAIN),raw);b.run('uiLanguage="en"');assert.equal(b.snapshot('displayWorkout(data.workouts[0]).title'),'Intervals');assert.equal(b.snapshot('data.workouts[0].location'),'Energihuset Express');validate(b)});
 test('profile can be skipped, created and edited without changing history, programs, nutrition or Pro',()=>{const a=setup();a.run('editTrainingProfile();closePersonalDialog(true)');assert.equal(a.storage.size,0);profile(a);const before=backup(a);assert.equal(a.run('saveTrainingProfile(profile)'),true);a.run('profile.minutes=60;profile.goal="strength"');assert.equal(a.run('saveTrainingProfile(profile)'),true);const after=backup(a);delete after.trainingProfile;assert.deepEqual(after,before);validate(a)});

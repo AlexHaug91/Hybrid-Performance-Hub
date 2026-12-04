@@ -54,6 +54,7 @@ def main():
     nav('Innstillinger');page.locator('#trainingProfileCard').get_by_role('button',name='Opprett treningsprofil',exact=True).click()
     modal.locator('#profile-experience').select_option('some');modal.locator('#profile-goal').select_option('hyrox')
     modal.locator('#profile-sessions').select_option('4');modal.locator('#profile-minutes').select_option('30')
+    modal.locator('.personal-days input[value="6"]').check()
     modal.locator('#profile-equipment-preset').select_option('full')
     fits();modal.get_by_role('button',name='Lagre profil',exact=True).click()
     assert page.evaluate('data.workouts')==source
@@ -67,6 +68,7 @@ def main():
     nav('Plan');before=page.evaluate('structuredClone(data)');raw=page.evaluate('localStorage.getItem(KEY)')
     page.get_by_role('button',name='Lag mitt treningsprogram',exact=True).click()
     modal.locator('#profile-sessions').select_option('7');modal.locator('#profile-minutes').select_option('30')
+    for day in range(7):modal.locator(f'.personal-days input[value="{day}"]').check()
     modal.get_by_role('button',name='Neste',exact=True).click()
     modal.locator('#profile-equipment-preset').select_option('full')
     modal.get_by_role('button',name='Tilbake',exact=True).click();assert modal.locator('#profile-sessions').input_value()=='7'
