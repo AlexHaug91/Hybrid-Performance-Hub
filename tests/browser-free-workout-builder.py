@@ -135,7 +135,7 @@ def main():
                 page.evaluate('() => {Storage.prototype.setItem=window.realSetItem}')
                 save(); assert page.evaluate('data.workouts.at(-1).id') == pending_id
 
-                for label in ['Oversikt','Plan','Logg','Progresjon','Road to Pro','Kosthold','Innstillinger']:
+                for label in ['Oversikt','Plan','Logg','Progresjon','Øvelsesbibliotek','Kosthold','Innstillinger']:
                     nav(label)
                     assert not page.evaluate('document.documentElement.scrollWidth>innerWidth+1'), (width, label, 'horizontal overflow')
                 assert not errors, errors

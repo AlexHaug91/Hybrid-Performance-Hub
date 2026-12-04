@@ -28,7 +28,7 @@ def main():
                 assert page.evaluate('JSON.stringify(data)')==original
                 assert page.evaluate('JSON.stringify(logDrafts)')==original_drafts
                 assert page.evaluate('localStorage.getItem(KEY)') is None
-                for label in ['Overview','Plan','Log','Progress','Road to Pro','Nutrition','Settings']:
+                for label in ['Overview','Plan','Log','Progress','Exercise Library','Nutrition','Settings']:
                     nav(label);assert not page.evaluate('document.documentElement.scrollWidth>innerWidth+1'),(width,label)
                 assert 'Backup and data' in page.locator('#page-settings').inner_text()
                 page.reload();assert page.locator('html').get_attribute('lang')=='en'

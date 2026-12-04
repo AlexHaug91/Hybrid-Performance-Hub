@@ -143,7 +143,7 @@ def main():
                 page.locator('#editTitle').fill('Ny start')
                 page.get_by_role('button', name='+ Legg til øvelse', exact=True).click()
                 save_template(); assert page.locator('#planCards .workout-card').count() == 1
-                for label in ['Oversikt','Plan','Logg','Progresjon','Road to Pro','Kosthold','Innstillinger']:
+                for label in ['Oversikt','Plan','Logg','Progresjon','Øvelsesbibliotek','Kosthold','Innstillinger']:
                     nav(label)
                     assert not page.evaluate('document.documentElement.scrollWidth>innerWidth+1'), (width,label)
                 assert not errors, errors
