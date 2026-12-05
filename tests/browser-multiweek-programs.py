@@ -111,7 +111,7 @@ def main():
     hyrox_occ=page.evaluate('data.programs[0].sessions.find(s=>s.week===0&&s.workoutId==="'+hyrox_id+'").id')
     nav('Oversikt');page.locator(f'#todayWorkouts [data-today-occurrence="{hyrox_occ}"]').get_by_role('button',name='Start økt',exact=True).click()
     assert page.evaluate('logState.type')==hyrox_id and page.evaluate('logState.hyroxRounds.rounds.length')==4
-    nav('Plan');page.locator('#archiveList').get_by_role('button',name='Gjenopprett',exact=True).click()
+    nav('Innstillinger');page.locator('#archiveList').get_by_role('button',name='Gjenopprett',exact=True).click()
     nav('Plan');planned_card=page.locator('#planCards [data-occurrence-id="'+upper+'"]')
     plan_action(page,planned_card,'Åpne program').click();assert page.evaluate('programDraft.id')==pid
     page.locator('#programEditor').get_by_role('button',name='Lukk',exact=True).click()

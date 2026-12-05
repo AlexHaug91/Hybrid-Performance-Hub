@@ -184,7 +184,7 @@ for(const [name,mutation] of [
 test('skipped extra draft remains resumable and can be completed after archive and restoration',()=>{
  const app=setup(),id=app.extra('upper',1);app.open('upper','2026-11-16',id);app.note('Behold ekstra kladd');const key=app.snapshot('logKey');
  app.run(`toggleWeekSkip('${id}');archiveWorkout('upper');renderArchivedDrafts()`);
- assert.match(app.fields.get('archivedDrafts').innerHTML,/Fortsett kladd/);app.context.key=key;app.run('resumeArchivedDraft(key);markAllSets(0);saveLog("partial")');
+ assert.match(app.fields.get('archivedDrafts').innerHTML,/Fortsett økt/);app.context.key=key;app.run('resumeArchivedDraft(key);markAllSets(0);saveLog("partial")');
  assert.equal(app.snapshot('data.logs[0].occurrenceId'),id);const logs=app.snapshot('data.logs');app.note('Senere kladd');const drafts=app.snapshot('logDrafts');
  app.run("restoreWorkout('upper',4)");assert.deepEqual(app.snapshot('data.logs'),logs);assert.deepEqual(app.snapshot('logDrafts'),drafts);
  app.run('validateBackup({...data,draftsV4:logDrafts});editSavedLog(data.logs[0].id)');assert.equal(app.fields.get('logNotes').value,'Senere kladd');

@@ -119,7 +119,7 @@ def main():
                 # Archive uses the existing confirmation/retention path; restore keeps identity.
                 plan_action(page,card('Overkropp + rolig løp').filter(has_text='Fast · alle uker'),'Fjern').click()
                 assert page.evaluate('data.logs')==logs
-                assert page.locator('#archiveCard').is_visible()
+                nav('Innstillinger');assert page.locator('#archiveCard').is_visible()
                 page.locator('#archiveList').get_by_role('button',name='Gjenopprett',exact=True).click()
                 assert page.evaluate('data.logs')==logs
                 assert page.evaluate('data.workouts.find(w=>w.id==="upper").archived') is False

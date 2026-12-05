@@ -120,7 +120,7 @@ def main():
     payload=Path(download.value.path()).read_bytes();assert json.loads(payload)['logs'][0]['exercises']==saved['exercises']
     page.locator('input[type="file"]').set_input_files({'name':'rounds.json','mimeType':'application/json','buffer':payload})
     page.wait_for_function("document.getElementById('toast').textContent==='Data imported'")
-    nav('Plan');page.locator('#archiveList').get_by_role('button',name='Restore',exact=True).click()
+    nav('Settings');page.locator('#archiveList').get_by_role('button',name='Restore',exact=True).click();nav('Plan')
     plan_action(page,card,'Move this week').click();page.locator('#weekDay').select_option('0')
     page.get_by_role('button',name='Save plan change',exact=True).click()
     assert page.evaluate('data.workouts.find(w=>w.id===data.logs[0].type).day')==workout['day']

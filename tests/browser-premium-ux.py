@@ -133,7 +133,7 @@ def main():
                 own_template.locator('.plan-menu-toggle').click();page.locator('#planActionDialog').get_by_role('button',name='Remove from plan',exact=True).click()
                 assert page.evaluate('data.logs')==saved_logs
                 nav('Overview');assert page.locator('#todayWorkouts .today-workout').count()==0
-                nav('Plan');page.locator('#archiveList').get_by_role('button',name='Restore',exact=True).click()
+                nav('Settings');page.locator('#archiveList').get_by_role('button',name='Restore',exact=True).click()
                 assert page.evaluate('data.logs')==saved_logs
                 nav('Overview');assert today('extra-today-b').count()==1
                 assert not page.evaluate('document.documentElement.scrollWidth>innerWidth+1')
@@ -172,8 +172,8 @@ def main():
                 assert page.locator('#logSaveStatus').get_attribute('data-save-state')=='error'
                 assert 'draft is saved on this device' in page.locator('#logSaveStatus').text_content()
                 assert page.evaluate('JSON.stringify(data.logs)')==main_before
-                page.reload();nav('Plan')
-                page.locator('#archivedDrafts .session-details').filter(has_text='Ny økt').get_by_role('button',name='Resume draft',exact=True).click()
+                page.reload();nav('Log')
+                page.locator('#archivedDrafts .session-details').filter(has_text='Ny økt').get_by_role('button',name='Continue workout',exact=True).click()
                 assert page.locator('#logDate').input_value()==tomorrow
                 assert page.locator('#l4-0-0-value').input_value()=='77'
                 assert page.evaluate('countLog().done')==1 and page.evaluate('countLog().skipped')==1
@@ -220,7 +220,7 @@ def main():
                 page.wait_for_function("!importBusy && document.getElementById('importFile').value === ''")
                 assert page.locator('#toast').text_content()=='Data imported'
                 assert page.evaluate('data.logs.at(-1)')==interval_saved
-                nav('Plan');page.locator('#archivedDrafts .session-details').filter(has_text='Distance quality').get_by_role('button',name='Resume draft',exact=True).click()
+                nav('Log');page.locator('#archivedDrafts .session-details').filter(has_text='Distance quality').get_by_role('button',name='Continue workout',exact=True).click()
                 assert page.locator('#l4-0-0-value').input_value()=='395'
                 assert page.locator('#l4-0-0-qty').input_value()=='2:10'
                 assert page.evaluate('countLog().done')==0

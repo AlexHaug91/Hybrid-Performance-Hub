@@ -133,10 +133,10 @@ for (const status of ['complete','partial']) test(`historical ${status} record c
   assert.deepEqual(app.snapshot('data.logs[0].exercises'), before.exercises);
 });
 
-test('unbound archived draft is accessible from Plan and can be completed with the original snapshot', () => {
+test('unbound archived draft is accessible from Log and can be completed with the original snapshot', () => {
   const app = setup(); app.open('upper'); app.fields.get('l4-0-0-value').value = '72.5'; app.note('Fortsett meg');
   const key = app.snapshot('logKey'); app.archive('upper');
-  app.run('renderArchivedDrafts()'); assert.match(app.fields.get('archivedDrafts').innerHTML, /Fortsett kladd/);
+  app.run('renderArchivedDrafts()'); assert.match(app.fields.get('archivedDrafts').innerHTML, /Fortsett økt/);
   app.context.key = key; app.run('resumeArchivedDraft(key)');
   assert.equal(app.fields.get('l4-0-0-value').value, '72.5'); assert.equal(app.snapshot('logState.notes'), 'Fortsett meg');
   app.run('markAllSets(0);saveLog()');
