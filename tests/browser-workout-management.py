@@ -88,16 +88,16 @@ def main():
                 assert page.evaluate('data.logs[0].notes') == 'Historikk etter arkivering'
                 assert page.get_by_role('button', name='+ Ny økt', exact=True).count() == 0
 
-                # A draft without a saved record remains accessible from Plan.
+                # A draft without a saved record remains accessible from Log.
                 page.locator('#logType').select_option('upper')
                 assert page.locator(f'#logType option[value="{copied_id}"]').count() == 0
                 page.locator('#l4-0-0-value').fill('72.5')
                 page.locator('#logNotes').fill('Beholdt styrkekladd')
                 nav('Plan'); plan_action(page, card('Overkropp + rolig løp'), 'Fjern').click()
                 assert card('Overkropp + rolig løp').count() == 0
-                assert page.locator('#archivedDraftsCard').is_visible()
-                page.reload(); nav('Plan')
-                page.locator('#archivedDrafts').get_by_role('button', name='Fortsett kladd', exact=True).click()
+                nav('Logg');assert page.locator('#archivedDraftsCard').is_visible()
+                page.reload(); nav('Logg')
+                page.locator('#archivedDrafts').get_by_role('button', name='Fortsett økt', exact=True).click()
                 assert page.locator('#l4-0-0-value').input_value() == '72.5'
                 assert page.locator('#logNotes').input_value() == 'Beholdt styrkekladd'
                 page.locator('.log-entry-controls .mark').first.click()

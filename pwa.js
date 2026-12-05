@@ -1,8 +1,8 @@
 'use strict';
 (() => {
- const RELEASE = 'personal-smart-20261204-2';
+ const RELEASE = 'fuel-20261205-1';
  const RETURN_KEY='hybrid_pwa_update_return',HELP_KEY='hybrid_pwa_transfer_help_seen';
- const formSelectors={nutrition:'#page-nutrition input,#page-nutrition textarea',settings:'[id^="setting"]',pro:'#proGoals input'};
+ const formSelectors={nutrition:'#fuelLegacy input,#fuelLegacy textarea',settings:'[id^="setting"]',pro:'#proGoals input'};
  const baselines=new WeakMap();
  const state={registration:null,cacheReady:false,cachePreparing:false,network:'checking',waiting:null,warning:'',storageProblem:false,prompt:null,busy:false,phase:'idle',attempt:0,expectedRelease:null,reloading:false,installed:false,transfer:false};
  let networkAttempt=0,networkAbort=null,activationTimer=null;
@@ -20,7 +20,7 @@
   return false;
  }
  function standalone(){return window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}
- function hasData(){return !!data.trainingProfile||!!data.trainingGoal||(data.customExercises||[]).length>0||(data.favoriteExerciseIds||[]).length>0||(data.programs||[]).length>0||data.logs.length>0||data.nutrition.length>0||data.pro.some(p=>p.current!==null)||Object.keys(logDrafts).length>0||Object.keys(data.weekPlans||{}).length>0||data.workouts.some(w=>!defaultWorkouts.some(original=>original.id===w.id))}
+ function hasData(){return (data.nutritionFoods||[]).length>0||(data.nutritionMeals||[]).length>0||(data.nutritionFavoriteMeals||[]).length>0||!!data.nutritionTargets||!!data.trainingProfile||!!data.trainingGoal||(data.customExercises||[]).length>0||(data.favoriteExerciseIds||[]).length>0||(data.programs||[]).length>0||data.logs.length>0||data.nutrition.length>0||data.pro.some(p=>p.current!==null)||Object.keys(logDrafts).length>0||Object.keys(data.weekPlans||{}).length>0||data.workouts.some(w=>!defaultWorkouts.some(original=>original.id===w.id))}
  function reply(worker,type,extra={},timeout=4500){
   return new Promise((resolve,reject)=>{
    if(!worker){reject(Error('worker-unavailable'));return}
@@ -148,7 +148,7 @@
    if(saved.release===RELEASE&&typeof saved.expires==='number'&&saved.expires>Date.now()){
     restorePwaLogContext(saved.context);sessionStorage.removeItem(RETURN_KEY);
    }else if(saved.expires<Date.now())sessionStorage.removeItem(RETURN_KEY);
-  }catch(error){state.warning='Åpne eventuelle beholdte kladder fra Plan. Ingen treningsdata er endret.'}
+  }catch(error){state.warning='Åpne uferdige økter fra Logg. Ingen treningsdata er endret.'}
  }
  async function initialize(){
   const status=document.createElement('div');status.id='pwaStatus';status.className='pwa-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');

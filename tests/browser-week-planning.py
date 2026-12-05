@@ -36,11 +36,11 @@ def main():
                 page.locator('.log-save-bar .btn').first.click();page.locator('#logNotes').fill('Kladd før arkivering')
                 history=page.evaluate('structuredClone(data.logs[0])')
                 nav('Plan');plan_action(page, card('Overkropp + rolig løp'), 'Fjern').click()
-                assert page.locator('#archiveCard').is_visible()
+                nav('Innstillinger');assert page.locator('#archiveCard').is_visible()
                 drafts=page.evaluate('JSON.stringify(logDrafts)')
                 page.locator('#archiveList select').select_option('2')
                 page.locator('#archiveList').get_by_role('button',name='Gjenopprett',exact=True).click()
-                assert card('Overkropp + rolig løp').count()==1
+                nav('Plan');assert card('Overkropp + rolig løp').count()==1
                 assert 'TIR' in card('Overkropp + rolig løp').text_content()
                 assert page.evaluate('data.logs[0]')==history
                 assert page.evaluate('JSON.stringify(logDrafts)')==drafts
