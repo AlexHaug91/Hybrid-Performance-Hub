@@ -9,7 +9,7 @@
   const MAX_IDLE_MS=3000;
   const MAX_SESSION_MS=12*60*60*1000;
   const TICK_MS=250;
-  let dialog=null, timer=null, alertText='', lastCheckpoint=0;
+  let dialog=null, timer=null, alertText='', lastCheckpoint=0, lastTickAt=null;
   const opened=new Set();
 
   function esc(value) {
@@ -92,7 +92,10 @@
   }
   function syncClock(l) {
     if(l.status!=='active'||!l.clockAt)return;
-    const now=stamp(),delta=Math.max(0,Math.min(MAX_IDLE_MS,now-l.clockAt));
+    // clockAt tracks accumulated time; lastTickAt tracks ticker continuity.
+    // Preserve observed foreground time, but cap any unobserved gap.
+    const now=stamp(),safeNow=lastTickAt===null?now:Math.min(now,lastTickAt+MAX_IDLE_MS);
+    const delta=Math.max(0,safeNow-l.clockAt);
     l.elapsedMs=Math.min(MAX_SESSION_MS,l.elapsedMs+delta);
     if(l.rest)l.restElapsedMs=Math.min(MAX_SESSION_MS,l.restElapsedMs+delta);
     else l.phaseElapsedMs=Math.min(MAX_SESSION_MS,l.phaseElapsedMs+delta);
@@ -107,7 +110,7 @@
   }
   function resume() {
     if(!isActive())return;
-    commit(function(l){if(l.status==='review')return;l.clockAt=stamp();l.status='active';});
+    if(commit(function(l){if(l.status==='review')return;l.clockAt=stamp();l.status='active';}))lastTickAt=stamp();
     opened.add(logKey);
     render();
   }
@@ -201,8 +204,10 @@
     const s=activeState();
     if(!dialog?.open||!s||s.status!=='active')return;
     if(document.visibilityState==='hidden'){pause('Økten ble pauset da appen gikk i bakgrunnen.');return;}
+    const gap=now-(lastTickAt??now);
     const delta=now-(s.clockAt||now);
-    if(delta<0||delta>MAX_IDLE_MS){pause('Timeren ble pauset etter et opphold. Kontroller økten og fortsett manuelt.');return;}
+    if(gap<0||gap>MAX_IDLE_MS||delta<0){pause('Timeren ble pauset etter et opphold. Kontroller økten og fortsett manuelt.');return;}
+    lastTickAt=now;
     const full=flatten(),current=full[s.entryIndex];
     if(!current){pause();return;}
     const phaseDuration=s.mode==='interval' ? current.item.intervalPlan.seconds*1000 :
