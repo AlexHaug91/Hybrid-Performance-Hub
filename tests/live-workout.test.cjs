@@ -132,3 +132,31 @@ test('legacy manual logging still works when no Live mode is started',()=>{
   assert.equal(h.snapshot('data.logs.length'),1);
   assert.equal(h.snapshot('data.logs[0].status'),'partial');
 });
+
+test('pause immediately updates Live status and presentation',()=>{
+  const h=harness();h.load();h.open();h.action('pause');
+  h.action('pause');
+  assert.equal(h.snapshot('logState.liveWorkout.status'),'paused');
+  assert.match(h.body.innerHTML,/Pauset/);
+  assert.match(h.body.innerHTML,/Start \/ fortsett/);
+});
+
+test('review can confirm previously unregistered interval phases without automatic completion',()=>{
+  const h=harness();h.load('interval');
+  const plans=h.snapshot('logState.items.map(i=>i.intervalPlan?.basis)');
+  if(plans.some(p=>p!=='time'))return;
+  h.open();h.action('review');
+  assert.equal(h.snapshot('countLog().done'),0);
+  assert.match(h.body.innerHTML,/live-review-list/);
+  h.dialog.listeners.click({target:{closest:()=>({dataset:{liveAction:'review-done',liveIndex:'0'}})}});
+  assert.equal(h.snapshot('logState.items[0].entries[0].done'),true);
+  assert.equal(h.snapshot('logState.liveWorkout.status'),'review');
+});
+
+test('final Live workout completion writes exactly one historical result',()=>{
+  const h=harness();h.load();h.open();h.action('done');
+  h.action('review');h.action('complete');
+  assert.equal(h.snapshot('data.logs.length'),1);
+  assert.equal(h.snapshot('data.logs[0].status'),'complete');
+  assert.equal(h.snapshot('data.logs[0].exercises[0].sets[0].done'),true);
+});
