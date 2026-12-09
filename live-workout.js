@@ -103,6 +103,7 @@
     if(!s||s.status!=='active')return;
     commit(function(l){syncClock(l);l.clockAt=null;l.status='paused';});
     if(reason)alertText=reason;
+    render();
   }
   function resume() {
     if(!isActive())return;
@@ -151,6 +152,11 @@
       }
       // Interval phases are advanced by timer or explicit Next, not by marking completed.
     }))render();
+  }
+  function markReview(index,kind) {
+    const p=flatten()[index];
+    if(!p||!['done','skip'].includes(kind))return;
+    if(commit(function(){p.entry.done=kind==='done';p.entry.skipped=kind==='skip';}))render();
   }
   function next() {
     const s=activeState();
@@ -251,6 +257,7 @@
       else if(action==='close')close();
       else if(action==='done')mark('done');
       else if(action==='skip')mark('skip');
+      else if(action==='review-done'||action==='review-skip')markReview(Number(el.dataset.liveIndex),action==='review-done'?'done':'skip');
       else if(action==='next')next();
       else if(action==='prev')previous();
       else if(action==='rest')doneWithRest();
@@ -356,6 +363,12 @@
       '<input data-live-field="value" type="number" step="any" min="0" inputmode="decimal" value="'+esc(p.entry.value)+'"></label>'+
       (p.item.kind==='weight'||p.item.kind==='interval'?'<label>'+(p.item.kind==='weight'?'Repetisjoner':'Tid i minutter')+
       '<input data-live-field="qty" type="number" step="any" min="0" inputmode="decimal" value="'+esc(p.entry.qty)+'"></label>':'')+'</div>':'';
+    const reviewRows=ended?'<div class="live-review-list">'+list.map(function(entry,i){
+      const status=entry.entry.done?'Utført':entry.entry.skipped?'Hoppet over':'Uregistrert';
+      return '<div class="live-review-row"><span>'+esc(entry.item.name)+' · '+(entry.j+1)+'<small>'+status+'</small></span>'+
+        '<div><button data-live-action="review-done" data-live-index="'+i+'" aria-label="Marker '+esc(entry.item.name)+' sett '+(entry.j+1)+' utført">✓</button>'+
+        '<button data-live-action="review-skip" data-live-index="'+i+'" aria-label="Hopp over '+esc(entry.item.name)+' sett '+(entry.j+1)+'">–</button></div></div>';
+    }).join('')+'</div>':'';
     const progress=Math.round(100*(done+skipped)/Math.max(1,total));
     const label=ended?'Oppsummering':s.rest?'Hvilepause':p?.item?.name||'Øvelse';
     const action=s.status==='active'?'Pause':'Start / fortsett';
@@ -371,7 +384,7 @@
       '<section class="live-timer"><span>'+(s.rest?'HVILETID':s.mode==='interval'?'GJENSTÅENDE TID':'ØKTTID')+'</span><strong aria-live="off">'+timerText+'</strong><small>'+(s.status==='paused'?'Timer pauset':'Automatisk pause når appen går i bakgrunnen')+'</small></section>'+
       '<div class="live-progress"><div><strong>'+done+' av '+total+' bekreftet</strong><span>'+progress+' %</span></div><div role="progressbar" aria-valuenow="'+progress+'" aria-valuemin="0" aria-valuemax="100" aria-label="Øktfremdrift"><span style="width:'+progress+'%"></span></div></div>'+
       '<section class="live-current"><span class="live-subtitle"> '+(ended?'RESULTAT':s.rest?'NESTE SETT':'AKTUELL DEL '+(s.entryIndex+1)+' AV '+total)+'</span><h3>'+esc(label)+'</h3>'+
-      (ended?'<p>'+done+' gjennomført · '+skipped+' hoppet over · '+Math.max(0,total-done-skipped)+' uregistrert.</p>':
+      (ended?'<p>'+done+' gjennomført · '+skipped+' hoppet over · '+Math.max(0,total-done-skipped)+' uregistrert.</p>'+reviewRows:
       s.rest?'<p>Hvile mellom sett. Du kan avslutte hvilen når du er klar.</p>':
       '<p>Plan: '+esc(p.item.dose||'Fritt')+(p.item.target?' · '+esc(p.item.target)+' '+esc(p.item.unit||''):'')+'</p>'+input)+
       (s.mode==='strength'&&!ended?'<label class="live-rest-setting">Standard hvile (sekunder)<input data-live-field="restSeconds" type="number" min="0" max="600" step="15" value="'+s.restSeconds+'"></label>':'')+
