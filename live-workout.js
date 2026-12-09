@@ -351,7 +351,7 @@
       (s.rest?'<button data-live-action="rest" class="live-primary">Hopp over hvile</button>':
       '<button data-live-action="done" class="live-primary">✓ Marker utført</button>')+'</div>'+
       (s.mode==='interval'&&!s.rest?'<div class="live-actions"><button data-live-action="prev" class="live-secondary">Forrige del</button><button data-live-action="next" class="live-secondary">Neste del</button></div>':'')+
-      (!s.rest?'<div class="live-actions"><button data-live-action="skip" class="live-secondary">Hopp over sett/del</button><button data-live-action="review" class="live-secondary">Avslutt og gjennomgå</button></div>':'');
+      '<div class="live-actions">'+(!s.rest?'<button data-live-action="skip" class="live-secondary">Hopp over sett/del</button>':'')+'<button data-live-action="review" class="live-secondary">Avslutt og gjennomgå</button></div>';
     const workout=data.workouts.find(function(w){return w.id===logState.type;});
     const title=logState.programContext?.plan?.title||workout?.title||'Treningsøkt';
     const html='<header class="live-header"><div><div class="live-kicker">● LIVE WORKOUT</div><h2 id="liveTitle">'+esc(title)+'</h2><p>'+esc(modeTitle)+' · '+esc(statusText)+'</p></div><button data-live-action="close" class="live-close" aria-label="Lukk Live-visning">✕</button></header>'+
