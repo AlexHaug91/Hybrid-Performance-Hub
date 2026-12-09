@@ -47,3 +47,10 @@
 
 #planCards .live-start-plan {grid-column:1/-1;justify-self:stretch;width:100%;min-height:44px}
 .today-workout .live-start-today {margin-top:9px}
+
+.live-review-list{display:grid;gap:7px;max-height:34vh;overflow-y:auto;overscroll-behavior:contain;margin-top:12px}
+.live-review-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid #3b4c60;font-size:12px}
+.live-review-row span{min-width:0;overflow-wrap:anywhere}
+.live-review-row small{display:block;color:#a8bed2;margin-top:3px}
+.live-review-row>div{display:flex;gap:6px;flex-shrink:0}
+.live-review-row button{min-width:44px;min-height:44px;border-radius:10px;border:1px solid #526b87;background:#2c425c;color:#f8fbff;font-weight:800}
