@@ -103,10 +103,11 @@
   }
   function pause(reason) {
     const s=activeState();
-    if(!s||s.status!=='active')return;
-    commit(function(l){syncClock(l);l.clockAt=null;l.status='paused';});
-    if(reason)alertText=reason;
+    if(!s||s.status!=='active')return true;
+    const saved=commit(function(l){syncClock(l);l.clockAt=null;l.status='paused';});
+    if(saved&&reason)alertText=reason;
     render();
+    return saved;
   }
   function resume() {
     if(!isActive())return;
@@ -126,21 +127,58 @@
     commit(function(s){s.entryIndex=index;s.phaseElapsedMs=0;s.rest=false;s.restElapsedMs=0;});
     render();
   }
-  function updateEntry(field,value) {
-    const s=activeState(),p=flatten()[s?.entryIndex||0];
-    if(!p||!['value','qty'].includes(field))return;
+  function normalizeEntry(p,field,value) {
     const normalized=String(value).trim().replace(',','.');
-    if(normalized!==''&&(!/^\d+(?:\.\d+)?$/.test(normalized)||Number(normalized)>100000)){
-      notice('Bruk et gyldig ikke-negativt tall.');return;
+    if(normalized!==''&&(!/^\d+(?:\.\d+)?$/.test(normalized)||Number(normalized)>100000))
+      throw Error('Bruk et gyldig ikke-negativt tall.');
+    if(field==='qty'&&p.item.kind==='weight'&&normalized!==''&&!Number.isInteger(Number(normalized)))
+      throw Error('Repetisjoner må være et heltall.');
+    return normalized;
+  }
+  function writeEntry(p,field,value) {
+    p.entry[field]=value;
+    // Ordinary interval logging also keeps the raw formatted text. Do not let
+    // stale text override a newly edited canonical result when switching views.
+    if(p.entry.inputText){
+      delete p.entry.inputText[field];
+      if(!Object.keys(p.entry.inputText).length)delete p.entry.inputText;
     }
-    if(field==='qty'&&p.item.kind==='weight'&&normalized!==''&&!Number.isInteger(Number(normalized))){
-      notice('Repetisjoner må være et heltall.');return;
+  }
+  function updateEntry(field,value,index) {
+    const s=activeState(),p=flatten()[index];
+    if(!p||index!==s?.entryIndex||!['value','qty'].includes(field))return;
+    let normalized;
+    try{normalized=normalizeEntry(p,field,value);}
+    catch(error){notice(error.message);return;}
+    if(commit(function(){writeEntry(p,field,normalized);}))render();
+  }
+  function focusedEdit(s,current) {
+    const input=document.activeElement,field=input?.dataset?.liveField;
+    if(!field||!dialog.contains(input))return null;
+    if(input.validity?.badInput)throw Error('Bruk et gyldig tall.');
+    if(field==='restSeconds'){
+      const value=Number(input.value);
+      if(!Number.isInteger(value)||value<0||value>600)throw Error('Hviletid må være mellom 0 og 600 sekunder.');
+      return l=>{l.restSeconds=value;};
     }
-    if(commit(function(){p.entry[field]=normalized;}))render();
+    if(!['value','qty'].includes(field)||Number(input.dataset.liveIndex)!==s.entryIndex||s.rest)return null;
+    const value=normalizeEntry(current,field,input.value);
+    // An untouched field must not discard ordinary logging's raw input.
+    if(value===current.entry[field])return null;
+    return ()=>writeEntry(current,field,value);
+  }
+  function preserveFocusedEdit() {
+    const s=activeState(),current=flatten()[s?.entryIndex];
+    if(!s||!current)return true;
+    let edit;
+    try{edit=focusedEdit(s,current);}
+    catch(error){alertText=error.message;render(true);return false;}
+    return !edit||commit(edit);
   }
   function mark(kind) {
     const s=activeState(),list=flatten(),p=list[s?.entryIndex||0];
     if(!p||!['done','skip'].includes(kind))return;
+    if(!preserveFocusedEdit())return;
     if(commit(function(l){
       syncClock(l);
       p.entry.done=kind==='done';p.entry.skipped=kind==='skip';
@@ -154,7 +192,7 @@
         else if(l.status==='ready')l.status='paused';
       }
       // Interval phases are advanced by timer or explicit Next, not by marking completed.
-    }))render();
+    }))render(true);
   }
   function markReview(index,kind) {
     const p=flatten()[index];
@@ -165,6 +203,7 @@
     const s=activeState();
     if(!s)return;
     const total=flatten().length;
+    if(!preserveFocusedEdit())return;
     if(commit(function(l){
       syncClock(l);
       if(l.rest){l.rest=false;l.restElapsedMs=0;}
@@ -173,15 +212,16 @@
         if(l.entryIndex>=total){l.status='review';l.clockAt=null;}
         else if(l.status==='ready')l.status='paused';
       }
-    }))render();
+    }))render(true);
   }
   function previous() {
     const s=activeState();
     if(!s||s.mode!=='interval')return;
+    if(!preserveFocusedEdit())return;
     if(commit(function(l){
       l.entryIndex=Math.max(0,l.entryIndex-1);l.phaseElapsedMs=0;l.rest=false;
       if(l.status==='review')l.status='paused';
-    }))render();
+    }))render(true);
   }
   function restSeconds(value) {
     const n=Number(value);
@@ -189,7 +229,8 @@
     if(commit(function(l){syncClock(l);l.restSeconds=n;}))render();
   }
   function doneWithRest() {
-    if(commit(function(l){syncClock(l);l.rest=false;l.restElapsedMs=0;}))render();
+    if(!preserveFocusedEdit())return;
+    if(commit(function(l){syncClock(l);l.rest=false;l.restElapsedMs=0;}))render(true);
   }
   function refreshTick() {
     if(!dialog?.open)return;
@@ -214,8 +255,14 @@
       s.rest ? s.restSeconds*1000 : null;
     const phaseMs=s.rest?elapsed(s,'restElapsedMs',now):elapsed(s,'phaseElapsedMs',now);
     if(phaseDuration!==null&&phaseMs>=phaseDuration){
-      const over=Math.max(0,phaseMs-phaseDuration);
+      let edit;
+      try{edit=focusedEdit(s,current);}
+      catch(error){
+        if(pause())alertText=error.message+' Timeren er pauset; korriger resultatet og fortsett.';
+        render(true);return;
+      }
       if(commit(function(l){
+        if(edit)edit(l);
         l.elapsedMs=Math.min(MAX_SESSION_MS,l.elapsedMs+delta);
         l.clockAt=now;
         if(l.mode==='interval'){
@@ -225,7 +272,7 @@
           l.rest=false;l.restElapsedMs=0;l.phaseElapsedMs=0;
         }
       })){
-        beep();render();
+        beep();render(true);
       }
     }else if(now-lastCheckpoint>=5000){
       if(commit(function(l){
@@ -258,6 +305,8 @@
     dialog.addEventListener('click',function(event){
       const el=event.target.closest('[data-live-action]');if(!el)return;
       const action=el.dataset.liveAction;
+      // A queued click from a replaced phase must not act on its successor.
+      if(['done','skip','next','prev','rest'].includes(action)&&Number(el.dataset.liveIndex)!==activeState()?.entryIndex)return;
       if(action==='pause')start();
       else if(action==='close')close();
       else if(action==='done')mark('done');
@@ -274,14 +323,18 @@
     });
     dialog.addEventListener('change',function(event){
       const field=event.target.dataset.liveField;
-      if(field==='value'||field==='qty')updateEntry(field,event.target.value);
+      if(field==='value'||field==='qty')updateEntry(field,event.target.value,Number(event.target.dataset.liveIndex));
       else if(field==='restSeconds')restSeconds(event.target.value);
     });
     return dialog;
   }
   function close() {
-    pause();
+    if(!dialog?.open)return;
+    if(!preserveFocusedEdit()||!pause())return;
     if(dialog?.open)dialog.close();
+    // The normal logger captures its DOM on the next edit or save. Refresh it
+    // from the persisted Live results before returning to that view.
+    if(logState)renderLogUI();
     stopTicker();
   }
   function stopTicker() {if(timer!==null){clearInterval(timer);timer=null;}}
@@ -352,7 +405,7 @@
     }
     if(dialog?.open)dialog.close();stopTicker();
   }
-  function render() {
+  function render(force=false) {
     if(!dialog?.open||!logState)return;
     const s=activeState();if(!s)return;
     const list=flatten(),p=list[s.entryIndex],now=stamp(),ended=s.status==='review'||!p;
@@ -365,9 +418,9 @@
     const statusText=s.status==='ready'?'Klar til å starte':s.status==='paused'?'Pauset':ended?'Gjennomgang':s.rest?'Hvile':'Aktiv økt';
     const input=p&&!ended&&!s.rest?'<div class="live-inputs">'+
       '<label>Faktisk '+(p.item.kind==='weight'?'vekt (kg)':p.item.kind==='interval'?'fart / distanse':'mengde')+
-      '<input data-live-field="value" type="number" step="any" min="0" inputmode="decimal" value="'+esc(p.entry.value)+'"></label>'+
+      '<input data-live-field="value" data-live-index="'+s.entryIndex+'" type="number" step="any" min="0" inputmode="decimal" value="'+esc(p.entry.value)+'"></label>'+
       (p.item.kind==='weight'||p.item.kind==='interval'?'<label>'+(p.item.kind==='weight'?'Repetisjoner':'Tid i minutter')+
-      '<input data-live-field="qty" type="number" step="any" min="0" inputmode="decimal" value="'+esc(p.entry.qty)+'"></label>':'')+'</div>':'';
+      '<input data-live-field="qty" data-live-index="'+s.entryIndex+'" type="number" step="any" min="0" inputmode="decimal" value="'+esc(p.entry.qty)+'"></label>':'')+'</div>':'';
     const reviewRows=ended?'<div class="live-review-list">'+list.map(function(entry,i){
       const status=entry.entry.done?'Utført':entry.entry.skipped?'Hoppet over':'Uregistrert';
       return '<div class="live-review-row"><span>'+esc(entry.item.name)+' · '+(entry.j+1)+'<small>'+status+'</small></span>'+
@@ -379,10 +432,10 @@
     const action=s.status==='active'?'Pause':'Start / fortsett';
     const buttons=ended?'<div class="live-actions"><button data-live-action="partial" class="live-secondary">Lagre pågående</button><button data-live-action="complete" class="live-primary">Fullfør økt</button></div>':
       '<div class="live-actions"><button data-live-action="pause" class="live-secondary">'+action+'</button>'+
-      (s.rest?'<button data-live-action="rest" class="live-primary">Hopp over hvile</button>':
-      '<button data-live-action="done" class="live-primary">✓ Marker utført</button>')+'</div>'+
-      (s.mode==='interval'&&!s.rest?'<div class="live-actions"><button data-live-action="prev" class="live-secondary">Forrige del</button><button data-live-action="next" class="live-secondary">Neste del</button></div>':'')+
-      '<div class="live-actions">'+(!s.rest?'<button data-live-action="skip" class="live-secondary">Hopp over sett/del</button>':'')+'<button data-live-action="review" class="live-secondary">Avslutt og gjennomgå</button></div>';
+      (s.rest?'<button data-live-action="rest" data-live-index="'+s.entryIndex+'" class="live-primary">Hopp over hvile</button>':
+      '<button data-live-action="done" data-live-index="'+s.entryIndex+'" class="live-primary">✓ Marker utført</button>')+'</div>'+
+      (s.mode==='interval'&&!s.rest?'<div class="live-actions"><button data-live-action="prev" data-live-index="'+s.entryIndex+'" class="live-secondary">Forrige del</button><button data-live-action="next" data-live-index="'+s.entryIndex+'" class="live-secondary">Neste del</button></div>':'')+
+      '<div class="live-actions">'+(!s.rest?'<button data-live-action="skip" data-live-index="'+s.entryIndex+'" class="live-secondary">Hopp over sett/del</button>':'')+'<button data-live-action="review" class="live-secondary">Avslutt og gjennomgå</button></div>';
     const workout=data.workouts.find(function(w){return w.id===logState.type;});
     const title=logState.programContext?.plan?.title||workout?.title||'Treningsøkt';
     const html='<header class="live-header"><div><div class="live-kicker">● LIVE WORKOUT</div><h2 id="liveTitle">'+esc(title)+'</h2><p>'+esc(modeTitle)+' · '+esc(statusText)+'</p></div><button data-live-action="close" class="live-close" aria-label="Lukk Live-visning">✕</button></header>'+
@@ -400,7 +453,7 @@
     const body=dialog.querySelector('#liveBody');
     if(!body)return;
     const focus=document.activeElement,field=focus?.dataset?.liveField;
-    if(document.activeElement&&dialog.contains(document.activeElement)&&field)return;
+    if(!force&&document.activeElement&&dialog.contains(document.activeElement)&&field)return;
     body.innerHTML=html;
   }
   document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')pause('Live-økten ble pauset i bakgrunnen.');else render();});

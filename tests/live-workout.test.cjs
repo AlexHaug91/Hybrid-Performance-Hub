@@ -42,7 +42,7 @@ function harness(saved=new Map()){
   run("nav=()=>{};toast=recordToast;renderAll=()=>{};renderLogUI=()=>{for(const [id,key] of [['logRpe','rpe'],['logDuration','duration'],['logNotes','notes']])document.getElementById(id).value=logState[key];logState.items.forEach((it,i)=>it.entries.forEach((entry,j)=>{for(const k of ['value','qty'])document.getElementById('l4-'+i+'-'+j+'-'+k).value=entry[k]}))}");
   const snapshot=code=>JSON.parse(run('JSON.stringify('+code+')'));
   const load=(id='upper')=>{run("document.getElementById('logDate').value='2026-12-09';document.getElementById('logType').value="+JSON.stringify(id)+";renderLogFields()")};
-  const action=name=>dialog.listeners.click({target:{closest:()=>({dataset:{liveAction:name}})}});
+  const action=(name,index=run('logState.liveWorkout.entryIndex'))=>dialog.listeners.click({target:{closest:()=>({dataset:{liveAction:name,liveIndex:String(index)}})}});
   return {run,snapshot,load,action,alerts,saved,blocked,context,
     get dialog(){return dialog},get body(){return body},
     open(){return window.HybridLive.openFromLog()},
@@ -209,4 +209,94 @@ test('M13-001: background after four active seconds preserves foreground time an
   h.advance(10000);h.visibility(false);
   assert.equal(h.snapshot('logState.liveWorkout.status'),'paused');
   assert.equal(h.snapshot('logState.liveWorkout.elapsedMs'),4000);
+});
+
+function timedPair(h){
+  h.run("data.workouts.find(w=>w.id==='interval').exercises=[makeIntervalPart('Intervall',{basis:'time',seconds:4,meters:null,speedKmh:12,speedUnit:'km/t',distanceUnit:'km',timeUnit:'sec'}),makeIntervalPart('Pause',{basis:'time',seconds:8,meters:null,speedKmh:4,speedUnit:'km/t',distanceUnit:'km',timeUnit:'sec'})]");
+  h.load('interval');assert.equal(h.open(),true);
+}
+function liveChange(h,field,value,index=0){
+  h.dialog.listeners.change({target:{dataset:{liveField:field,liveIndex:String(index)},value}});
+}
+
+test('M13-002: Live actuals survive closing to ordinary logger and editing notes',()=>{
+  const h=harness();h.load();h.open();
+  liveChange(h,'value','75');liveChange(h,'qty','5');
+  h.action('done');h.action('close');
+  h.run("document.getElementById('logNotes').value='test';captureLogState()");
+  assert.equal(h.snapshot('logState.items[0].entries[0].value'),'75');
+  assert.equal(h.snapshot('logState.items[0].entries[0].qty'),'5');
+  assert.equal(h.snapshot('countLog().done'),1);
+});
+
+test('M13-002: editing an interval actual removes only its outdated formatted text',()=>{
+  const h=harness();timedPair(h);
+  h.run("logState.items[0].entries[0].inputText={value:'12',qty:'0:04'}");
+  liveChange(h,'value','13.25');
+  assert.deepEqual(h.snapshot('logState.items[0].entries[0].inputText'),{qty:'0:04'});
+  liveChange(h,'qty','0.125');
+  assert.equal(h.run('logState.items[0].entries[0].inputText'),undefined);
+  h.action('close');
+  // Exercise the actual advanced-field renderer and its canonical-value reader.
+  assert.match(h.run('advancedLogFields(logState.items[0],0,logState.items[0].entries[0],0)'),/value="13.25"/);
+  assert.equal(h.run("readIntervalInput(logState.items[0].entries[0],'qty',{value:'0:08',dataset:{format:'duration'}})"),'0.125');
+});
+
+test('M13-002: failed pause persistence keeps Live open instead of closing an active session',()=>{
+  const h=harness();h.load();h.open();h.action('pause');h.blocked.add(DRAFTS);
+  h.action('close');assert.equal(h.dialog.open,true);
+  assert.equal(h.snapshot('logState.liveWorkout.status'),'active');
+  assert.match(h.body.innerHTML,/Kunne ikke lagre/);
+  h.blocked.clear();h.action('close');assert.equal(h.dialog.open,false);
+  assert.equal(h.snapshot('logState.liveWorkout.status'),'paused');
+});
+
+test('M13-003: focused previous interval actual is written before automatic phase change, never to successor',()=>{
+  const h=harness();timedPair(h);h.action('pause');
+  h.dialog.contains=()=>true;
+  h.run("document.activeElement={dataset:{liveField:'value',liveIndex:'0'},value:'13.5'}");
+  h.advance(4000);
+  assert.equal(h.snapshot('logState.liveWorkout.entryIndex'),1);
+  assert.equal(h.snapshot('logState.items[0].entries[0].value'),'13.5');
+  assert.match(h.body.innerHTML,/AKTUELL DEL 2 AV 2/);
+  assert.match(h.body.innerHTML,/data-live-field="value" data-live-index="1"/);
+  const successor=h.snapshot('logState.items[1].entries[0].value');
+  liveChange(h,'value','13.5',0);h.action('done',0);h.action('next',0);
+  assert.equal(h.snapshot('logState.items[1].entries[0].value'),successor);
+  assert.equal(h.snapshot('logState.liveWorkout.entryIndex'),1);
+  assert.equal(h.snapshot('countLog().done'),0);
+  h.run('document.activeElement=null');liveChange(h,'value','4.5',1);
+  assert.equal(h.snapshot('logState.items[1].entries[0].value'),'4.5');
+});
+
+test('M13-003: invalid focused result pauses without recording or advancing',()=>{
+  const h=harness();timedPair(h);h.action('pause');
+  h.dialog.contains=()=>true;
+  h.run("document.activeElement={dataset:{liveField:'value',liveIndex:'0'},value:'-5'}");
+  h.advance(4000);
+  assert.equal(h.snapshot('logState.liveWorkout.entryIndex'),0);
+  assert.equal(h.snapshot('logState.liveWorkout.status'),'paused');
+  assert.notEqual(h.snapshot('logState.items[0].entries[0].value'),'-5');
+  assert.match(h.body.innerHTML,/korriger resultatet/);
+  assert.equal(h.snapshot('countLog().done'),0);
+});
+
+test('M13-002: closing while a valid actual field is focused persists its pending edit',()=>{
+  const h=harness();h.load();h.open();
+  h.dialog.contains=()=>true;
+  h.run("document.activeElement={dataset:{liveField:'value',liveIndex:'0'},value:'77.5'}");
+  h.action('close');assert.equal(h.dialog.open,false);
+  h.run('captureLogState()');
+  assert.equal(h.snapshot('logState.items[0].entries[0].value'),'77.5');
+});
+
+test('M13-003: manual next while actual input remains focused saves it on the original interval',()=>{
+  const h=harness();timedPair(h);
+  h.dialog.contains=()=>true;
+  h.run("document.activeElement={dataset:{liveField:'value',liveIndex:'0'},value:'15'}");
+  h.action('next');
+  assert.equal(h.snapshot('logState.items[0].entries[0].value'),'15');
+  assert.notEqual(h.snapshot('logState.items[1].entries[0].value'),'15');
+  assert.match(h.body.innerHTML,/AKTUELL DEL 2 AV 2/);
+  assert.equal(h.snapshot('countLog().done'),0);
 });

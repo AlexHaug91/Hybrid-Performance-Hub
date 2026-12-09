@@ -43,6 +43,8 @@ def main():
                 assert page.evaluate('JSON.stringify(data.workouts)')==before
                 assert page.evaluate('prepareDataForPwaUpdate().ok') is False
 
+                dialog.locator('[data-live-field="value"]').fill('75')
+                dialog.locator('[data-live-field="qty"]').fill('5')
                 dialog.locator('[data-live-action="pause"]').click()
                 dialog.locator('[data-live-action="done"]').click()
                 assert page.evaluate('logState.items[0].entries[0].done')
@@ -50,6 +52,12 @@ def main():
                 assert page.evaluate('!!JSON.parse(localStorage.getItem("hyrox_performance_hub_v4_drafts"))[logKey].state.liveWorkout')
                 dialog.locator('[data-live-action="close"]').click()
                 assert not dialog.is_visible()
+                # Returning to ordinary logging must refresh its real DOM before capture.
+                assert page.locator('#l4-0-0-value').input_value()=='75'
+                assert page.locator('#l4-0-0-qty').input_value()=='5'
+                page.locator('#logNotes').fill('M13 regression')
+                assert page.evaluate('logState.items[0].entries[0].value')=='75'
+                assert page.evaluate('logState.items[0].entries[0].qty')=='5'
                 page.reload()
                 page.wait_for_function('!!window.HybridLive')
                 page.evaluate("""() => quickLog('upper','2026-12-09')""")
@@ -69,7 +77,16 @@ def main():
                 page.locator('.live-launch button').click()
                 if dialog.is_visible():
                     assert page.evaluate('logState.liveWorkout.mode')=='interval'
-                    dialog.locator('[data-live-action="next"]').click()
+                    assert page.evaluate('logState.items.length')>1
+                    page.evaluate("logState.items[0].intervalPlan.seconds=4;logState.items[1].intervalPlan.seconds=30")
+                    dialog.locator('[data-live-action="pause"]').click()
+                    old=dialog.locator('[data-live-field="value"][data-live-index="0"]')
+                    old.fill('13.5')
+                    successor=page.evaluate('logState.items[1].entries[0].value')
+                    page.wait_for_function('logState.liveWorkout.entryIndex===1',timeout=8000)
+                    assert dialog.locator('[data-live-field="value"][data-live-index="1"]').is_visible()
+                    assert page.evaluate('logState.items[0].entries[0].value')=='13.5'
+                    assert page.evaluate('logState.items[1].entries[0].value')==successor
                     assert page.evaluate('countLog().done')==0
                     dialog.locator('[data-live-action="close"]').click()
                 else:

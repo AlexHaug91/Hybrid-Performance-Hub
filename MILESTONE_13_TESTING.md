@@ -17,7 +17,7 @@ Utgangspunkt: `main` / `394c310bdb17cf81edb26a9acc96c0876d693edf`
 - Ny `live-workout.js`: Live-motor og modal. Binder seg til nåværende `logState` og `logKey`.
 - Ny `live-workout.css`: isolert, mobilførst UI.
 - `index.html`: egne Live-knapper ved siden av eksisterende manuelle knapper. Validator kontrollerer valgfrie Live-draftfelt. Oppdateringsbarrieren stopper PWA-reload mens Live er aktiv.
-- `sw.js` og `pwa.js`: internt ressursrelease `live-20261209-1`; begge nye filer er fullstendig cachet offline. Synlig produktversjon og JSON-rotversjon er uendret.
+- `sw.js` og `pwa.js`: internt ressursrelease `live-20261209-2`; begge nye filer er fullstendig cachet offline. Synlig produktversjon og JSON-rotversjon er uendret.
 
 ## Datasikkerhet
 
@@ -26,6 +26,9 @@ En Live-session ligger i `logState.liveWorkout`, og dermed i eksisterende `draft
 - Ingen sett eller intervall merkes utført av en timer. Kun direkte brukervalg setter `done`.
 - Alle brukerhandlinger som endrer Live-session skriver først til eksisterende draft-lagring. Ved feil rulles tilstands- og kladdendringer tilbake og feilmelding vises.
 - Lagring som pågående/fullført bruker eksisterende `saveLog('partial')`/`saveLog('complete')`. Før dette synkroniseres de skjulte ordinære loggfeltene, slik at de ikke overskriver Live-endringer.
+- Ved retur til vanlig logging oppdateres loggfeltene fra Live-kladden. Endrede intervallresultater erstatter utdatert formatert tekst (M13-002).
+- Automatisk fasebytte lagrer et gyldig fokusert felt på riktig del før neste del vises; ugyldig verdi pauser timeren. Ingen automatisk bekreftelse (M13-003).
+- PWA beholder én verifisert tidligere ressursrelease, inkludert Fuel-releasen med sju filer. Live-releaser krever alle ni filer (M13-004).
 - PWA-tid er best-effort i nettleser. Appen pauses ved bakgrunnsskifte og gjenopptar en tidligere aktiv sesjon i pauset tilstand. Ingen automatisk gjennomføring eller catch-up etter låst skjerm.
 - Lokale data synkroniseres ikke mellom enheter.
 
@@ -65,8 +68,8 @@ Nytt:
 
 ## Release gate
 
-- [ ] Full Node-testpakke bestått.
-- [ ] Alle Chromium-skript bestått.
+- [x] Full Node-testpakke bestått (1103/1103, 2026-12-09).
+- [ ] Alle Chromium-skript bestått (må kjøres i miljø med fungerende Chromium).
 - [ ] Fysisk iPhone Safari + installert PWA manuelt bestått, inkludert offline og lagringsfeil.
 - [ ] Kodegjennomgang og kritiske funn lukket.
 - [ ] Brukergodkjent PR, merge og publisering, i separate eksplisitte trinn.
