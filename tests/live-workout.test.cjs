@@ -46,7 +46,7 @@ function harness(saved=new Map()){
   return {run,snapshot,load,action,alerts,saved,blocked,context,
     get dialog(){return dialog},get body(){return body},
     open(){return window.HybridLive.openFromLog()},
-    setClock(t){now=t},advance(ms){for(let t=0;t<ms;t+=250){now+=Math.min(250,ms-t);interval()}},
+    setClock(t){now=t},gap(ms){now+=ms;interval()},advance(ms){for(let t=0;t<ms;t+=250){now+=Math.min(250,ms-t);interval()}},
     visibility(hidden){document.visibilityState=hidden?'hidden':'visible';eventListeners.get('document:visibilitychange')?.()},
     window};
 }
@@ -159,4 +159,54 @@ test('final Live workout completion writes exactly one historical result',()=>{
   assert.equal(h.snapshot('data.logs.length'),1);
   assert.equal(h.snapshot('data.logs[0].status'),'complete');
   assert.equal(h.snapshot('data.logs[0].exercises[0].sets[0].done'),true);
+});
+
+
+test('M13-001: foreground timer survives multiple checkpoints and manual pause counts all time',()=>{
+  const h=harness();h.load();h.open();h.action('pause');
+  h.advance(13000);
+  assert.equal(h.snapshot('logState.liveWorkout.status'),'active');
+  assert.equal(h.snapshot('logState.liveWorkout.elapsedMs'),10000);
+  h.advance(1500);h.action('pause');
+  assert.equal(h.snapshot('logState.liveWorkout.elapsedMs'),14500);
+  assert.equal(h.snapshot('countLog().done'),0);
+});
+
+test('M13-001: real ticker interruption pauses without counting the entire gap; resume works',()=>{
+  const h=harness();h.load();h.open();h.action('pause');
+  h.advance(4000);h.gap(10000);
+  assert.equal(h.snapshot('logState.liveWorkout.status'),'paused');
+  assert.equal(h.snapshot('logState.liveWorkout.elapsedMs'),7000);
+  h.action('pause');h.advance(6000);
+  assert.equal(h.snapshot('logState.liveWorkout.status'),'active');
+  h.action('pause');
+  assert.equal(h.snapshot('logState.liveWorkout.elapsedMs'),13000);
+});
+
+test('M13-001: rest finishes automatically after more than three seconds without marking next set',()=>{
+  const h=harness();h.load();h.open();h.action('pause');
+  h.run('logState.liveWorkout.restSeconds=8');
+  h.action('done');h.advance(8250);
+  assert.equal(h.snapshot('logState.liveWorkout.status'),'active');
+  assert.equal(h.snapshot('logState.liveWorkout.rest'),false);
+  assert.equal(h.snapshot('countLog().done'),1);
+});
+
+test('M13-001: interval transition after more than three seconds does not confirm results',()=>{
+  const h=harness();
+  h.run("data.workouts.find(w=>w.id==='interval').exercises=[makeIntervalPart('Intervall',{basis:'time',seconds:8,meters:null,speedKmh:12,speedUnit:'km/t',distanceUnit:'km',timeUnit:'sec'}),makeIntervalPart('Pause',{basis:'time',seconds:8,meters:null,speedKmh:4,speedUnit:'km/t',distanceUnit:'km',timeUnit:'sec'})]");
+  h.load('interval');
+  assert.equal(h.open(),true);h.action('pause');h.advance(8000);
+  assert.equal(h.snapshot('logState.liveWorkout.entryIndex'),1);
+  assert.equal(h.snapshot('countLog().done'),0);
+});
+
+test('M13-001: background after four active seconds preserves foreground time and stays paused',()=>{
+  const h=harness();h.load();h.open();h.action('pause');
+  h.advance(4000);h.visibility(true);
+  assert.equal(h.snapshot('logState.liveWorkout.status'),'paused');
+  assert.equal(h.snapshot('logState.liveWorkout.elapsedMs'),4000);
+  h.advance(10000);h.visibility(false);
+  assert.equal(h.snapshot('logState.liveWorkout.status'),'paused');
+  assert.equal(h.snapshot('logState.liveWorkout.elapsedMs'),4000);
 });
