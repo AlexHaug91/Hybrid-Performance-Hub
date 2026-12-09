@@ -44,3 +44,6 @@
   .live-inputs{grid-template-columns:1fr}
 }
 @media (prefers-reduced-motion:reduce) {.live-progress [role="progressbar"]>span{transition:none}}
+
+#planCards .live-start-plan {grid-column:1/-1;justify-self:stretch;width:100%;min-height:44px}
+.today-workout .live-start-today {margin-top:9px}
