@@ -18,6 +18,7 @@ function harness(saved=new Map()){
     dataset:{},classList:{add(){},remove(){},contains(){return false}},
     focus(){},scrollIntoView(){},setAttribute(){},addEventListener(){},showModal(){this.open=true},close(){this.open=false}});
   const body=field('liveBody');let dialog=null;
+  const errorNode={hidden:true,set textContent(value){body.innerHTML=body.innerHTML.replace(/(<p class=\"live-error\"[^>]*>)[\s\S]*?(<\/p>)/,(_,start,end)=>start+value+end)}};
   const document={
     visibilityState:'visible',body:{appendChild(el){dialog=el}},
     getElementById(id){if(!fields.has(id))fields.set(id,field(id));return fields.get(id)},
@@ -25,7 +26,7 @@ function harness(saved=new Map()){
     querySelector(){return null},querySelectorAll(){return []},
     createElement(tag){
       const el=field(tag);el.listeners={};el.addEventListener=(name,fn)=>{el.listeners[name]=fn};
-      el.querySelector=selector=>selector==='#liveBody'?body:null;
+      el.querySelector=selector=>selector==='#liveBody'?body:selector==='.live-error'?errorNode:null;
       el.contains=()=>false;
       return el;
     }
@@ -47,6 +48,9 @@ function harness(saved=new Map()){
     get dialog(){return dialog},get body(){return body},
     open(){return window.HybridLive.openFromLog()},
     setClock(t){now=t},gap(ms){now+=ms;interval()},advance(ms){for(let t=0;t<ms;t+=250){now+=Math.min(250,ms-t);interval()}},
+    pagehide(){eventListeners.get('window:pagehide')?.()},
+    unload(event){eventListeners.get('window:beforeunload')?.(event)},
+    language(){eventListeners.get('window:hybrid:languagechange')?.()},
     visibility(hidden){document.visibilityState=hidden?'hidden':'visible';eventListeners.get('document:visibilitychange')?.()},
     window};
 }
@@ -299,4 +303,93 @@ test('M13-003: manual next while actual input remains focused saves it on the or
   assert.notEqual(h.snapshot('logState.items[1].entries[0].value'),'15');
   assert.match(h.body.innerHTML,/AKTUELL DEL 2 AV 2/);
   assert.equal(h.snapshot('countLog().done'),0);
+});
+
+function liveInput(h,field,value,index=h.run('logState.liveWorkout.entryIndex')){
+ h.dialog.listeners.input({target:{dataset:{liveField:field,liveIndex:String(index)},value}});
+}
+function focusLive(h,field,value,index=h.run('logState.liveWorkout.entryIndex')){
+ h.dialog.contains=()=>true;h.context.focused={dataset:{liveField:field,liveIndex:String(index)},value};h.run('document.activeElement=focused');
+}
+function returnToLive(h,id){h.context.id=id;h.run('editSavedLog(id)');assert.equal(h.open(),true)}
+
+test('M13-005: input persists 75 kg / 5 reps immediately without replacing the body or requiring blur',()=>{
+ const h=harness();h.load();h.open();const before=h.body.innerHTML;
+ liveInput(h,'value','75');liveInput(h,'qty','5');
+ assert.equal(h.body.innerHTML,before);
+ const entry=JSON.parse(h.saved.get(DRAFTS))[h.run('logKey')].state.items[0].entries[0];assert.equal(entry.value,'75');assert.equal(entry.qty,'5');assert.equal(entry.done,false);
+ h.action('done');h.action('review');h.action('partial');assert.equal(h.snapshot('data.logs[0].exercises[0].sets[0].value'),75);assert.equal(h.snapshot('data.logs[0].exercises[0].sets[0].qty'),5);
+});
+test('M13-005: first done click captures a focused field and confirms exactly the intended set',()=>{
+ const h=harness();h.load();h.open();focusLive(h,'value','72,5');h.action('done');
+ assert.equal(h.snapshot('logState.items[0].entries[0].value'),'72.5');assert.equal(h.snapshot('countLog().done'),1);assert.equal(h.snapshot('logState.liveWorkout.entryIndex'),1);
+});
+for(const field of ['value','qty'])test('M13-005: stale '+field+' input cannot change the next interval',()=>{
+ const h=harness();timedPair(h);h.action('next');const before=h.snapshot('logState.items[1].entries[0]');liveInput(h,field,'999',0);assert.deepEqual(h.snapshot('logState.items[1].entries[0]'),before);
+});
+for(const event of ['background','pagehide','beforeunload'])test('M13-006: '+event+' saves a focused value without blur and restores it paused',()=>{
+ const h=harness();h.load();h.open();h.action('pause');focusLive(h,'value','88.5');
+ if(event==='background')h.visibility(true);if(event==='pagehide')h.pagehide();if(event==='beforeunload')h.unload({preventDefault(){throw Error('Valid stored draft must not block reload')}});
+ const key=h.run('logKey'),stored=JSON.parse(h.saved.get(DRAFTS))[key].state;assert.equal(stored.items[0].entries[0].value,'88.5');assert.equal(stored.liveWorkout.status,'paused');
+ const reload=harness(new Map(h.saved));reload.load();assert.equal(reload.open(),true);assert.equal(reload.snapshot('logState.items[0].entries[0].value'),'88.5');assert.equal(reload.snapshot('logState.liveWorkout.status'),'paused');assert.equal(reload.snapshot('countLog().done'),0);
+});
+for(const raw of ['-','-5','88.','not a number','<img src=x onerror=alert(1)>'])test('M13-006: unfinished raw input survives restart safely: '+raw,()=>{
+ const h=harness();h.load();h.open();liveInput(h,'value','75');liveInput(h,'value',raw);
+ assert.equal(h.snapshot('logState.items[0].entries[0].value'),'75');assert.equal(h.snapshot('logState.liveWorkout.inputs.value'),raw);assert.equal(h.snapshot('window.HybridLive.hasPendingInputs()'),true);
+ assert.equal(h.snapshot('validateBackup({...data,draftsV4:logDrafts}).version'),1);
+ const reload=harness(new Map(h.saved));reload.load();reload.open();assert.equal(reload.snapshot('logState.liveWorkout.inputs.value'),raw);assert.ok(!reload.body.innerHTML.includes('<img src=x'));
+ reload.action('done');assert.equal(reload.snapshot('countLog().done'),0);reload.action('close');assert.equal(reload.dialog.open,true);
+ liveInput(reload,'value','80,5');assert.equal(reload.run('logState.liveWorkout.inputs'),undefined);reload.action('done');assert.equal(reload.snapshot('logState.items[0].entries[0].value'),'80.5');
+});
+test('M13-006: a failed input write keeps new values in memory, blocks completion and retries safely',()=>{
+ const h=harness();h.load();h.open();const old=h.saved.get(DRAFTS);h.blocked.add(DRAFTS);liveInput(h,'value','88.5');liveInput(h,'qty','5');
+ assert.equal(h.saved.get(DRAFTS),old);assert.equal(h.snapshot('logState.items[0].entries[0].value'),'88.5');assert.equal(h.snapshot('logState.items[0].entries[0].qty'),'5');assert.match(h.body.innerHTML,/Ikke lukk appen/);
+ h.action('done');assert.equal(h.snapshot('countLog().done'),0);let prevented=false;h.unload({preventDefault(){prevented=true},returnValue:null});assert.equal(prevented,true);
+ h.blocked.clear();h.action('done');assert.equal(h.snapshot('countLog().done'),1);h.action('review');h.action('partial');assert.equal(h.snapshot('data.logs[0].exercises[0].sets[0].value'),88.5);assert.equal(h.snapshot('data.logs[0].exercises[0].sets[0].qty'),5);
+});
+test('M13-006: ordinary logging cannot silently save while restored Live input is unfinished',()=>{
+ const h=harness();h.load();h.open();liveInput(h,'value','-5');assert.equal(h.run('saveLog("partial")'),undefined);assert.equal(h.snapshot('data.logs.length'),0);assert.match(h.alerts.at(-1),/Rett uferdige Live-felt/);
+});
+test('M13-006: raw rest input is retained without prematurely shortening an active rest timer',()=>{
+ const h=harness();h.load();h.open();h.action('pause');h.action('done');liveInput(h,'restSeconds','1');assert.equal(h.snapshot('logState.liveWorkout.restSeconds'),90);assert.equal(h.snapshot('logState.liveWorkout.inputs.restSeconds'),'1');liveChange(h,'restSeconds','120');assert.equal(h.snapshot('logState.liveWorkout.restSeconds'),120);assert.equal(h.run('logState.liveWorkout.inputs'),undefined);
+});
+for(const inputs of [null,[],{entryIndex:1,value:'1'},{entryIndex:0,value:1},{entryIndex:0,value:'x'.repeat(33)},{entryIndex:0,unknown:'1'},{entryIndex:0}])test('M13-006: imported raw-input schema rejects '+JSON.stringify(inputs).slice(0,55),()=>{
+ const h=harness();h.load();h.open();h.context.inputs=inputs;assert.throws(()=>h.run('validateBackup({...data,draftsV4:{[logKey]:{...logDrafts[logKey],state:{...logState,liveWorkout:{...logState.liveWorkout,inputs}}}}})'),/Live Workout/);
+});
+test('M13-007: previous part resets its clock while retaining exact total time',()=>{
+ const h=harness();timedPair(h);h.run('logState.items.forEach(it=>it.intervalPlan.seconds=30)');h.action('pause');h.advance(2000);h.action('next');h.advance(3000);h.action('prev');
+ assert.equal(h.snapshot('logState.liveWorkout.entryIndex'),0);assert.equal(h.snapshot('logState.liveWorkout.phaseElapsedMs'),0);assert.equal(h.run('logState.liveWorkout.clockAt'),h.run('Date.now()'));assert.equal(h.snapshot('logState.liveWorkout.elapsedMs'),5000);assert.match(h.body.innerHTML,/>00:30</);
+ h.advance(4000);assert.equal(h.snapshot('logState.liveWorkout.entryIndex'),0);h.action('pause');assert.equal(h.snapshot('logState.liveWorkout.phaseElapsedMs'),4000);assert.equal(h.snapshot('logState.liveWorkout.elapsedMs'),9000);assert.equal(h.snapshot('countLog().done'),0);
+});
+test('M13-007: previous from review remains paused without completing any phase',()=>{const h=harness();timedPair(h);h.action('review');h.action('prev');assert.equal(h.snapshot('logState.liveWorkout.status'),'paused');assert.equal(h.snapshot('logState.liveWorkout.phaseElapsedMs'),0);assert.equal(h.snapshot('countLog().done'),0)});
+for(const status of ['partial','complete'])test('M13-008: re-saving an existing partial as '+status+' closes Live and preserves the same unique ID',()=>{
+ const h=harness();h.load();h.open();liveInput(h,'value','75');liveInput(h,'qty','5');h.action('done');h.action('review');h.action('partial');const saved=h.snapshot('data.logs[0]');
+ returnToLive(h,saved.id);liveInput(h,'value','77.5');h.action('review');h.action(status);
+ assert.equal(h.dialog.open,false);assert.equal(h.snapshot('data.logs.length'),1);assert.equal(h.snapshot('data.logs[0].id'),saved.id);assert.equal(h.snapshot('data.logs[0].created'),saved.created);assert.equal(h.snapshot('data.logs[0].status'),status);assert.equal(h.snapshot('data.logs[0].exercises[0].sets[0].value'),77.5);
+});
+for(const status of ['partial','complete'])test('M13-008: failed '+status+' re-save keeps dialog, draft, old record and unique ID until retry',()=>{
+ const h=harness();h.load();h.open();h.action('done');h.action('review');h.action('partial');const before=h.snapshot('data.logs[0]'),raw=h.saved.get(MAIN);
+ returnToLive(h,before.id);liveInput(h,'value','80');h.action('review');h.blocked.add(MAIN);h.action(status);
+ assert.equal(h.dialog.open,true);assert.equal(h.saved.get(MAIN),raw);assert.deepEqual(h.snapshot('data.logs[0]'),before);assert.equal(h.snapshot('data.logs.length'),1);
+ h.blocked.clear();h.action(status);assert.equal(h.dialog.open,false);assert.equal(h.snapshot('data.logs.length'),1);assert.equal(h.snapshot('data.logs[0].id'),before.id);
+});
+test('M13-008: validation failure cannot be mistaken for successful saving',()=>{const h=harness();h.load();h.open();h.action('done');h.run('logState.rpe="99"');h.action('review');h.action('partial');assert.equal(h.dialog.open,true);assert.equal(h.snapshot('data.logs.length'),0);assert.match(h.alerts.at(-1),/RPE/)});
+test('M13-009: English labels, errors and review preserve user text and all training data',()=>{
+ const h=harness();h.load();h.run('data.workouts.find(w=>w.id==="upper").title="Min styrke Løping";logState.items[0].name="Egen øvelse <img>";uiLanguage="en"');h.open();
+ assert.match(h.body.innerHTML,/Live strength/);assert.match(h.body.innerHTML,/Start \/ resume/);assert.match(h.body.innerHTML,/Min styrke Løping/);assert.match(h.body.innerHTML,/Egen øvelse &lt;img&gt;/);assert.doesNotMatch(h.body.innerHTML,/Klar til å starte|Tilbake til vanlig logging|Standard hvile/);
+ liveInput(h,'qty','1.5');assert.match(h.body.innerHTML,/whole number/);liveInput(h,'qty','5');h.action('review');assert.match(h.body.innerHTML,/Save ongoing/);assert.match(h.body.innerHTML,/Complete workout/);assert.equal(h.snapshot('data.logs.length'),0);
+});
+test('M13-009: changing language with unfinished input preserves it and updates the error',()=>{const h=harness();h.load();h.open();liveInput(h,'value','-5');h.run('uiLanguage="en"');h.language();assert.equal(h.snapshot('logState.liveWorkout.inputs.value'),'-5');assert.match(h.body.innerHTML,/non-negative/);assert.match(h.body.innerHTML,/Live strength/);h.run('uiLanguage="nb"');h.language();assert.equal(h.snapshot('logState.liveWorkout.inputs.value'),'-5');assert.match(h.body.innerHTML,/Live styrke/)});
+test('M13-006: ordinary logging can explicitly correct restored unfinished Live input',()=>{
+ const h=harness();h.load();h.open();liveInput(h,'value','75');liveInput(h,'value','-5');
+ const reload=harness(new Map(h.saved));reload.load();reload.run('document.getElementById("l4-0-0-value").value="80";captureLogState()');
+ assert.equal(reload.run('logState.liveWorkout.inputs'),undefined);assert.equal(reload.snapshot('logState.items[0].entries[0].value'),'80');reload.run('toggleLogEntry(0,0,"done");saveLog("partial")');assert.equal(reload.snapshot('data.logs[0].exercises[0].sets[0].value'),80);
+});
+test('M13-006: legacy Live JSON without raw-input fields still imports and resumes unchanged',()=>{
+ const h=harness();h.load();h.open();const old=h.snapshot('({...data,draftsV4:logDrafts})');assert.ok(!Object.hasOwn(old.draftsV4[h.run('logKey')].state.liveWorkout,'inputs'));h.context.old=old;assert.equal(h.run('validateBackup(old).version'),1);
+ const reload=harness(new Map(h.saved));reload.load();reload.open();assert.equal(reload.run('logState.liveWorkout.inputs'),undefined);assert.equal(reload.snapshot('logState.liveWorkout.entryIndex'),0);
+});
+test('M13-006: background pause updates visible status and controls while the result field remains focused',()=>{
+ const h=harness();h.load();h.open();h.action('pause');focusLive(h,'value','88.5');h.visibility(true);
+ assert.equal(h.snapshot('logState.liveWorkout.status'),'paused');assert.match(h.body.innerHTML,/Live styrke · Pauset/);assert.match(h.body.innerHTML,/Start \/ fortsett/);assert.match(h.body.innerHTML,/value="88.5"/);
 });

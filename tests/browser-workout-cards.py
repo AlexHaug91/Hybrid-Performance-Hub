@@ -42,7 +42,10 @@ def main():
                 nav('Plan');before=page.evaluate('JSON.stringify(data)');drafts=page.evaluate('JSON.stringify(logDrafts)')
                 assert page.locator('#planCards .workout-card').count()==4
                 for target in page.locator('#planCards .workout-card').all():
-                    assert target.get_by_role('button').count()==2
+                    assert target.get_by_role('button').count()==3
+                    assert target.get_by_role('button',name='Logg økt',exact=True).count()==1
+                    assert target.get_by_role('button',name='Start Live',exact=False).count()==1
+                    assert target.locator('.plan-menu-toggle').count()==1
                     for btn in target.get_by_role('button').all():
                         r=btn.bounding_box();assert r['width']>=44 and r['height']>=44
                 target=card('Intervaller');toggle=target.locator('.plan-menu-toggle')
