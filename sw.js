@@ -1,10 +1,10 @@
 'use strict';
 // Internal resource release only. The app's visible version and data schema do not change.
-const RELEASE = 'fuel-20261205-1';
+const RELEASE = 'live-20261209-1';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = 'hybrid-shell:' + encodeURIComponent(SCOPE.href) + ':';
 const CACHE_NAME = CACHE_PREFIX + RELEASE;
-const ASSETS = ['index.html','pwa.js','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/icon-maskable-512.png','icons/apple-touch-icon.png'];
+const ASSETS = ['index.html','pwa.js','live-workout.js','live-workout.css','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/icon-maskable-512.png','icons/apple-touch-icon.png'];
 const assetURLs = ASSETS.map(path => new URL(path, SCOPE).href);
 const activationTokens = new Map();
 function belongs(url){return url.origin===SCOPE.origin && url.pathname.startsWith(SCOPE.pathname)}
@@ -34,7 +34,7 @@ async function downloadResources(){
   const url=assetURLs[i],response=await fetch(new Request(url,{cache:'reload',credentials:'same-origin',redirect:'error',signal:controller.signal}));
   if(!response.ok||!['basic','default'].includes(response.type)||(response.url&&response.url!==url))throw Error('Invalid app resource');
   const type=response.headers.get('content-type')||'';
-  if(i===0&&!type.includes('text/html')||i===1&&!/javascript/.test(type)||i===2&&!/json/.test(type)||i>=3&&!type.includes('image/png'))throw Error('Unexpected resource type');
+  if(i===0&&!type.includes('text/html')||url.endsWith('.js')&&!/javascript/.test(type)||url.endsWith('.css')&&!/text\/css/.test(type)||url.endsWith('.webmanifest')&&!/json/.test(type)||url.endsWith('.png')&&!type.includes('image/png'))throw Error('Unexpected resource type');
   resources.push({bytes:await response.arrayBuffer(),headers:response.headers});
   }finally{clearTimeout(timer)}
  }
