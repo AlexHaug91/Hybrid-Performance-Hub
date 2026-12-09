@@ -90,16 +90,18 @@
     }
     alertText='';lastCheckpoint=stamp();return true;
   }
+  function syncClock(l) {
+    if(l.status!=='active'||!l.clockAt)return;
+    const now=stamp(),delta=Math.max(0,Math.min(MAX_IDLE_MS,now-l.clockAt));
+    l.elapsedMs=Math.min(MAX_SESSION_MS,l.elapsedMs+delta);
+    if(l.rest)l.restElapsedMs=Math.min(MAX_SESSION_MS,l.restElapsedMs+delta);
+    else l.phaseElapsedMs=Math.min(MAX_SESSION_MS,l.phaseElapsedMs+delta);
+    l.clockAt=now;
+  }
   function pause(reason) {
     const s=activeState();
     if(!s||s.status!=='active')return;
-    const now=stamp();
-    commit(function(l){
-      const delta=Math.max(0,Math.min(MAX_IDLE_MS,now-(l.clockAt||now)));
-      l.elapsedMs=Math.min(MAX_SESSION_MS,l.elapsedMs+delta);
-      if(l.rest)l.restElapsedMs+=delta;else l.phaseElapsedMs+=delta;
-      l.clockAt=null;l.status='paused';
-    });
+    commit(function(l){syncClock(l);l.clockAt=null;l.status='paused';});
     if(reason)alertText=reason;
   }
   function resume() {
@@ -136,6 +138,7 @@
     const s=activeState(),list=flatten(),p=list[s?.entryIndex||0];
     if(!p||!['done','skip'].includes(kind))return;
     if(commit(function(l){
+      syncClock(l);
       p.entry.done=kind==='done';p.entry.skipped=kind==='skip';
       if(l.mode==='strength'){
         const next=list.findIndex(function(x,i){return i>l.entryIndex&&!x.entry.done&&!x.entry.skipped;});
@@ -154,6 +157,7 @@
     if(!s)return;
     const total=flatten().length;
     if(commit(function(l){
+      syncClock(l);
       if(l.rest){l.rest=false;l.restElapsedMs=0;}
       else if(l.mode==='interval'){
         l.entryIndex=Math.min(total,l.entryIndex+1);l.phaseElapsedMs=0;
@@ -173,10 +177,19 @@
   function restSeconds(value) {
     const n=Number(value);
     if(!Number.isInteger(n)||n<0||n>600)return notice('Hviletid må være mellom 0 og 600 sekunder.');
-    if(commit(function(l){l.restSeconds=n;}))render();
+    if(commit(function(l){syncClock(l);l.restSeconds=n;}))render();
   }
   function doneWithRest() {
-    if(commit(function(l){l.rest=false;l.restElapsedMs=0;}))render();
+    if(commit(function(l){syncClock(l);l.rest=false;l.restElapsedMs=0;}))render();
+  }
+  function refreshTick() {
+    if(!dialog?.open)return;
+    const s=activeState(),p=flatten()[s?.entryIndex||0];
+    if(!s)return;
+    const remaining=s.rest?s.restSeconds*1000-elapsed(s,'restElapsedMs',stamp()):
+      s.mode==='interval'&&p?p.item.intervalPlan.seconds*1000-elapsed(s,'phaseElapsedMs',stamp()):null;
+    const timer=dialog.querySelector('.live-timer strong');
+    if(timer)timer.textContent=remaining===null?formatMs(elapsed(s,'elapsedMs',stamp())):formatMs(Math.max(0,remaining));
   }
   function step(now) {
     const s=activeState();
@@ -209,8 +222,8 @@
         if(l.rest)l.restElapsedMs=Math.min(MAX_SESSION_MS,l.restElapsedMs+delta);
         else l.phaseElapsedMs=Math.min(MAX_SESSION_MS,l.phaseElapsedMs+delta);
         l.clockAt=now;
-      }))render();
-    }else render();
+      }))refreshTick();
+    }else refreshTick();
   }
   let audioContext=null;
   function enableAudio() {
