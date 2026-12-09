@@ -1,0 +1,46 @@
+/* Milestone 13 Live Workout: isolated mobile-first layout; no existing cards are restyled. */
+.live-dialog {
+  box-sizing:border-box; width:min(440px,calc(100vw - 14px)); max-width:calc(100vw - 14px);
+  max-height:calc(100dvh - 14px); margin:auto; padding:0; border-radius:20px;
+  border:1px solid #33475e; background:#101926; color:#f1f5f9; overflow:auto;
+  overscroll-behavior:contain;
+}
+.live-dialog::backdrop {background:rgba(3,8,15,.88)}
+.live-body {box-sizing:border-box; padding:18px 16px max(16px,env(safe-area-inset-bottom));display:grid;gap:14px}
+.live-header {display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.live-header h2 {font-size:21px;line-height:1.2;margin:5px 0 4px;overflow-wrap:anywhere}
+.live-header p,.live-foot {font-size:12px;color:#a8b8cb;margin:0}
+.live-kicker {font-size:10px;font-weight:800;letter-spacing:1.4px;color:#b1eb83}
+.live-close {color:#dae4ee;flex-shrink:0;min-width:44px;min-height:44px;border:1px solid #35485f;border-radius:12px;background:#243244}
+.live-timer {display:flex;flex-direction:column;align-items:center;gap:6px;border:1px solid #394d66;border-radius:16px;background:#203047;padding:21px 12px}
+.live-timer span {font-size:12px;color:#b7c8db;font-weight:750;letter-spacing:.8px}
+.live-timer strong {font-variant-numeric:tabular-nums;font-size:clamp(39px,12vw,57px);font-weight:850;line-height:1.1;letter-spacing:1px}
+.live-timer small {color:#b4ed8c;text-align:center;font-size:11px}
+.live-progress>div:first-child {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px;font-size:13px}
+.live-progress>div:first-child span {color:#b4ed8c}
+.live-progress [role="progressbar"] {height:9px;overflow:hidden;border-radius:100px;background:#37485b}
+.live-progress [role="progressbar"]>span {height:100%;display:block;background:#adf078;transition:width .15s}
+.live-current {padding:17px 14px;border:1px solid #364860;border-radius:16px;background:#1a293a}
+.live-subtitle {color:#aec2da;font-size:10px;font-weight:800;letter-spacing:.7px}
+.live-current h3 {font-size:19px;margin:6px 0 10px;overflow-wrap:anywhere}
+.live-current p {color:#b7c6d9;font-size:13px;line-height:1.5}
+.live-inputs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.live-inputs label,.live-rest-setting {color:#b7c8da;font-size:12px;display:grid;gap:6px}
+.live-inputs input,.live-rest-setting input {font-size:16px;color:#fff;box-sizing:border-box;max-width:100%;min-width:0;width:100%;min-height:44px;padding:8px 10px;background:#101926;border:1px solid #607188;border-radius:10px}
+.live-rest-setting {margin-top:16px}
+.live-actions {display:flex;gap:9px}
+.live-actions button {flex:1;min-width:0;min-height:48px;box-sizing:border-box;border-radius:12px;font-size:14px;font-weight:800;padding:10px;white-space:normal;word-wrap:break-word}
+.live-primary {border:1px solid #b7ee85;color:#112117;background:#b7ee85}
+.live-secondary {border:1px solid #4a6078;color:#f5f8fc;background:#293b52}
+.live-link {border:0;background:transparent;color:#ccdef0}
+.live-error {color:#ffb5ad;background:rgba(230,68,70,.15);border:1px solid rgba(255,154,149,.4);border-radius:11px;font-size:12px;padding:12px;margin:0}
+.live-foot {text-align:center;line-height:1.4}
+.live-dialog :focus-visible {outline:3px solid #a9ee84;outline-offset:3px}
+.live-launch {display:flex;gap:9px;flex-wrap:wrap;margin:12px 0}
+.live-launch .btn {min-height:44px}
+@media (max-width:360px) {
+  .live-body{padding:12px 10px max(12px,env(safe-area-inset-bottom))}
+  .live-actions button{font-size:13px;padding:9px 5px}
+  .live-inputs{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:reduce) {.live-progress [role="progressbar"]>span{transition:none}}
