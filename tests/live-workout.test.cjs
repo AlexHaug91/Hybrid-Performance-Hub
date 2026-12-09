@@ -128,7 +128,7 @@ test('Live draft is included in existing version:1 JSON backups; invalid Live st
 
 test('legacy manual logging still works when no Live mode is started',()=>{
   const h=harness();h.load();
-  assert.equal(h.snapshot('logState.liveWorkout'),undefined);
+  assert.equal(h.run('logState.liveWorkout === undefined'),true);
   h.run("logState.items[0].entries[0].done=true;logState.items[0].entries[0].value='60';logState.items[0].entries[0].qty='8';renderLogUI();saveLog('partial')");
   assert.equal(h.snapshot('data.logs.length'),1);
   assert.equal(h.snapshot('data.logs[0].status'),'partial');
