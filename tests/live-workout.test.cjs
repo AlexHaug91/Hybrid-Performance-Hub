@@ -122,8 +122,7 @@ test('Live draft is included in existing version:1 JSON backups; invalid Live st
   const state=backup.draftsV4[Object.keys(backup.draftsV4)[0]].state;
   assert.equal(state.liveWorkout.version,1);
   state.liveWorkout.entryIndex=999999;
-  h.context.bad=backup;
-  assert.throws(()=>h.run('validateBackup(bad)'),/Live Workout/);
+  assert.throws(()=>h.run('validateBackup('+JSON.stringify(backup)+')'),/Live Workout/);
 });
 
 test('legacy manual logging still works when no Live mode is started',()=>{
