@@ -75,7 +75,7 @@ Alle nettleserskript som bestod:
 - Eldre logger uten bibliotekkobling eller stasjonsmetadata må fortsatt gjenkjennes fra støttede øvelsesnavn og lagrede enheter. Et vilkårlig egendefinert navn kan ikke alltid klassifiseres sikkert som løping; ingen brukerdata omskrives for å gjette dette.
 - Manglende historiske målinger rekonstrueres ikke fra dagens mal eller plan. Estimert 1RM er fortsatt en beregnet modell, ikke målt maksstyrke.
 - Analysefane og valgt periode huskes i den åpne siden, men tilbakestilles etter omlasting. Ingen ny lagringsnøkkel er innført.
-- Fysisk iPhone/Safari, tastatur og installert PWA krever fortsatt manuell akseptanse. Ingen PR, merge eller publisering inngår i denne kvalitetssikringen.
+- Fysisk iPhone-testing er etterfølgende rapportert bestått av Alex (se manuell akseptanse nedenfor). En separat installert PWA-test er ikke særskilt dokumentert i denne runden; offline-omlasting inngår i den godkjente sjekklisten.
 
 ## Browser verification
 In an isolated development copy with Python Playwright and Chromium installed:
@@ -111,4 +111,21 @@ Use feature branch test URL, not production. Export an optional backup before te
 22. Import a test copy of old structured logs without `kind` or status. Confirm weight/reps/volume and old interval speed/minutes match history and are not rewritten.
 23. Export/import a test backup after using all analytics controls; verify histories and drafts remain unchanged. Reload offline under `/Hybrid-Performance-Hub/` and repeat the calculations.
 
-Approval gates: no PR, merge or publication before Alex's explicit approval. Physical iPhone acceptance remains outstanding; automated QA results are documented above.
+## Manuell akseptanse og publiseringsvurdering – 2026-12-10
+
+Testet appcommit: `30e4316469317bcfb2b91aaaee49f2ceee74f36b`. PWA-ressursversjon: `analytics-20261210-2`.
+
+Alex bekreftet at test 14A–14F er bestått, alle 23 manuelle kontrollpunkter, etter testing via eksisterende Codespace på iPhone. Ingen avvik rapportert. Resultatet er brukerens akseptanserapport; automatiserte resultater er dokumentert ovenfor.
+
+| Test | Område | Resultat |
+| --- | --- | --- |
+| 14A | Oversikt og perioder | Bestått (6/6) |
+| 14B | Løpsanalyse | Bestått (3/3) |
+| 14C | Styrkeanalyse | Bestått (4/4) |
+| 14D | HYROX-analyse | Bestått (3/3) |
+| 14E | Design, språk og mobilvisning | Bestått (3/3) |
+| 14F | Dataintegritet og offline | Bestått (4/4) |
+
+Samlet: 1204/1204 Node-tester, 20/20 Chromium-skript og 23/23 rapporterte manuelle kontrollpunkter. M14-001–004 er lukket etter regresjonstesting. Ingen blokkerende funn rapportert. Kjente begrensninger er beskrevet ovenfor.
+
+Publiseringsvurdering: anbefalt klar for Pull Request. Denne dokumentasjonsoppdateringen endrer ingen appressurser. Ingen PR, merge eller publisering før Alex gir eksplisitt godkjenning. Ikke endre `main` i denne fasen.
