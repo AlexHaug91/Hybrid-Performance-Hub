@@ -514,3 +514,25 @@ test('M15 QA: partial HYROX save resumes first unconfirmed station and same log 
 test('M15 QA: failed pagehide write after suspended timed phase never accrues more than the phase boundary',()=>{
  const h=harness();m15Mixed(h);h.action('pause');h.visibility(true);h.gap(15000);h.blocked.add(DRAFTS);h.pagehide();assert.equal(h.snapshot('logState.liveWorkout.status'),'paused');assert.equal(h.snapshot('logState.liveWorkout.phaseElapsedMs'),5000);assert.equal(h.snapshot('countLog().done'),0)
 });
+for(const failAt of [1,2])test('M15-004: HYROX rest rollback caps elapsed time when draft write '+failAt+' fails',()=>{
+ const h=harness();m15Hyrox(h);h.action('pause');h.advance(1000);h.action('done');h.action('start-next');h.advance(1000);h.action('done');h.advance(1000);h.visibility(true);h.gap(15000);
+ const original=h.context.localStorage.setItem;let writes=0;h.context.localStorage.setItem=(key,value)=>{if(key===DRAFTS&&++writes>=failAt)throw Error('quota');original(key,value)};
+ h.visibility(false);assert.equal(h.snapshot('logState.liveWorkout.status'),'paused');assert.equal(h.snapshot('logState.liveWorkout.entryIndex'),2);assert.equal(h.snapshot('logState.liveWorkout.phaseElapsedMs'),3000);assert.equal(h.snapshot('logState.liveWorkout.elapsedMs'),5000);assert.equal(h.snapshot('logState.liveWorkout.transitionMs'),0);assert.equal(h.snapshot('countLog().done'),2);
+ h.context.localStorage.setItem=original;h.visibility(false);h.advance(10000);assert.equal(h.snapshot('logState.liveWorkout.status'),'paused');assert.equal(h.snapshot('logState.liveWorkout.elapsedMs'),5000);assert.equal(h.run('validateBackup({...data,draftsV4:logDrafts}).version'),1);
+ h.action('pause');h.advance(250);assert.equal(h.snapshot('logState.liveWorkout.entryIndex'),3);assert.equal(h.snapshot('logState.liveWorkout.transition'),true);assert.equal(h.snapshot('countLog().done'),2);
+});
+test('M15-004: normal HYROX rest catch-up still assigns excess background time to the transition',()=>{
+ const h=harness();m15Hyrox(h);h.action('pause');h.advance(1000);h.action('done');h.action('start-next');h.advance(1000);h.action('done');h.visibility(true);h.gap(15000);h.visibility(false);
+ assert.equal(h.snapshot('logState.liveWorkout.entryIndex'),3);assert.equal(h.snapshot('logState.liveWorkout.elapsedMs'),17000);assert.equal(h.snapshot('logState.liveWorkout.transitionMs'),12000);assert.equal(h.snapshot('logState.liveWorkout.timings[2]'),3000);assert.equal(h.snapshot('countLog().done'),2);
+});
+test('M15-005: a saved strength snapshot remains eligible for Live after its current template becomes interval',()=>{
+ const h=harness();h.load();h.open();h.action('done');h.action('review');h.action('partial');const record=h.snapshot('data.logs[0]');
+ h.run(`data.workouts.find(w=>w.id==='upper').mode='interval';data.workouts.find(w=>w.id==='upper').exercises=[makeIntervalPart('Intervall',{basis:'time',seconds:30,meters:null,speedKmh:12,speedUnit:'km/t',distanceUnit:'km',timeUnit:'sec'})];editSavedLog(${JSON.stringify(record.id)})`);
+ assert.equal(h.open(),true);assert.equal(h.snapshot('logState.liveWorkout.mode'),'strength');assert.deepEqual(h.snapshot('data.logs[0]'),record);assert.equal(h.run('validateBackup({...data,draftsV4:logDrafts}).version'),1);
+ h.action('review');h.action('partial');assert.equal(h.snapshot('data.logs.length'),1);assert.equal(h.snapshot('data.logs[0].id'),record.id);assert.deepEqual(h.snapshot('data.logs[0].exercises'),record.exercises);
+});
+test('M15-005: saved interval snapshots stay intervals after changing the current template to mixed',()=>{
+ const h=harness();m15Mixed(h);h.action('review');h.action('review-done',0);h.action('partial');const record=h.snapshot('data.logs[0]');
+ h.run(`data.workouts.find(w=>w.id==='interval').mode='mixed';data.workouts.find(w=>w.id==='interval').exercises=[{name:'Benkpress',dose:'1 × 5',target:'75',unit:'kg'}];editSavedLog(${JSON.stringify(record.id)})`);
+ assert.equal(h.open(),true);assert.equal(h.snapshot('logState.liveWorkout.mode'),'interval');assert.deepEqual(h.snapshot('data.logs[0]'),record);
+});

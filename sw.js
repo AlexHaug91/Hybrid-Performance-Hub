@@ -1,6 +1,6 @@
 'use strict';
 // Internal resource release only. The app's visible version and data schema do not change.
-const RELEASE = 'live-v2-20261210-2';
+const RELEASE = 'live-v2-20261210-3';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = 'hybrid-shell:' + encodeURIComponent(SCOPE.href) + ':';
 const CACHE_NAME = CACHE_PREFIX + RELEASE;

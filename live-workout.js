@@ -48,7 +48,8 @@
     if(logEditingId&&data.logs.find(function(l){return l.id===logEditingId;})?.status==='complete')
       return {ok:false,reason:'En fullført økt kan fortsatt redigeres i vanlig logging.'};
     if(logState.hyroxRounds&&logState.items.every(it=>it.kind==='hyrox'&&it.hyrox&&it.entries.every(e=>e.hyroxInput)))return {ok:true,mode:'hyrox'};
-    if(isIntervalWorkout(workout)||logState.items.every(it=>it.kind==='interval')){
+    // The saved/draft snapshot determines the logging mode, not today's template.
+    if(logState.items.every(it=>it.kind==='interval')){
       if(!logState.items.every(function(item){return item.kind==='interval'&&item.entries.length===1&&((item.intervalPlan?.basis==='time'&&bounded(item.intervalPlan.seconds,1,43200))||(item.intervalPlan?.basis==='distance'&&bounded(item.intervalPlan.meters,Number.MIN_VALUE,1e9)));}))
         return {ok:false,reason:'Live krever gyldige tids- eller distansebaserte intervalldeler.'};
       return {ok:true,mode:'interval'};
@@ -452,7 +453,9 @@
     if(!force&&!boundary&&now-lastCheckpoint<5000){refreshTick();return true;}
     if(boundary&&inputError(s)){pauseInMemory(text('Timeren er pauset; korriger resultatet og fortsett.'),limit);return false;}
     if(boundary&&dialog?.open&&!preserveFocusedEdit()){pauseInMemory(text('Timeren er pauset; korriger resultatet og fortsett.'),limit);return false;}
-    const old=s.entryIndex;
+    // commit() mutates s before restoring a clone on failure. Keep the original
+    // phase limit independently so a rolled-back rest cannot inherit a transition.
+    const old=s.entryIndex,pauseCap=s.transition?null:limit;
     const ok=commit(function(l){
       let left=delta;
       while(l.status==='active'&&left>=0){
@@ -468,7 +471,7 @@
       }
       if(l.status==='active')l.clockAt=now;
     });
-    if(!ok){pauseInMemory(text('Timeren er pauset fordi kladden ikke kunne lagres.'),s.transition?null:limit);return false;}
+    if(!ok){pauseInMemory(text('Timeren er pauset fordi kladden ikke kunne lagres.'),pauseCap);return false;}
     if(old!==activeState().entryIndex){if(document.visibilityState!=='hidden')beep();render(true);}
     else refreshTick();
     return true;

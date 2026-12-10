@@ -1,7 +1,7 @@
 # Milepæl 15 – Live Workout 2.0
 
 Baseline: published M14 main commit `30ce3df4f05f433b1afc3dc7629b7bf240f82f71`. Feature branch only.
-PWA resource version: `live-v2-20261210-2`. Existing visible app version, JSON version 1 and storage keys unchanged.
+PWA resource version: `live-v2-20261210-3`. Existing visible app version, JSON version 1 and storage keys unchanged.
 
 ## Scope and behavior
 
@@ -13,13 +13,13 @@ PWA resource version: `live-v2-20261210-2`. Existing visible app version, JSON v
 - No assumption of results, no automatic completion. Explicit review/partial/complete uses existing log IDs and confirmed results. Optional liveTiming metadata is validated on backup import; old versions remain readable.
 - PWA limitation: iOS can suspend JavaScript and audio while locked/backgrounded; this is elapsed-wall-time reconciliation, not guaranteed active background execution or exact sound delivery. Robust native timing is a pre-release goal. Race mode is a separate milestone.
 
-## Automated validation
+## Original implementation validation
 Full Node suite: 1220/1220 passed (16 new M15 regressions). Targeted Live suite: 90/90 passed. git diff --check and Python syntax check passed.
 
 Run `node --test tests/*.test.cjs`, `git diff --check`, `python -m py_compile tests/browser-live-workout.py`.
 New Node regression cases cover mixed phase catch-up, manual gates, paused time, HYROX transition/rest, actual values, reload, invalid input, storage failure, JSON, languages, review and clock anomalies.
 Browser regression scenario added to existing browser-live-workout.py at 320/375/393/1280px.
-Chromium execution blocked in implementation environment: /usr/bin/chromium launcher exists but /usr/lib/chromium/chromium is absent (exit 127). Browser scripts are **not verified**. Run all browser scripts in an environment with Chromium before publication assessment.
+Chromium execution was blocked in the original implementation environment: /usr/bin/chromium launcher existed but /usr/lib/chromium/chromium was absent (exit 127). That implementation-stage browser run was **not verified**. See the subsequent independent QA below.
 
 ## Manual acceptance after browser QA (PC, physical iPhone Safari, installed PWA)
 
@@ -44,6 +44,67 @@ Chromium execution blocked in implementation environment: /usr/bin/chromium laun
 - [ ] 15H: Norwegian/English labels, layouts on phone and desktop, offline reopening, PWA update guard.
 
 No PR, merge or publication without user approval.
+
+## Uavhengig teknisk kvalitetssikring – 2026-12-10
+
+Utgangspunkt: `feature/live-workout-v2-m15`, commit `8a5073a0ef43064889162909fc23ca1b2cdcabdd`. Før nye rettinger bestod **1224/1224 Node-tester og 20/20 nettlesertestskript**. Opprinnelig testdekning for M15-001–003 er beholdt, inkludert validering av annen HYROX-rad i gjennomgang, rundetid med pågående overgang, delvis lagring med samme ID og grensen ved mislykket `pagehide`.
+
+| Funn | Alvorlighet | Bekreftet feil og retting |
+| --- | --- | --- |
+| M15-004 | Middels | Ved slutten av en tidsstyrt HYROX-hvile kunne innhenting av bakgrunnstid skrive feltkladden vellykket, men feile ved den etterfølgende faseovergangen. Tilbakeføringen brukte en referanse som allerede var endret til overgangsmodus. En hvile på 3 sekunder kunne dermed få 16 sekunder. Den opprinnelige fasegrensen bevares nå separat før transaksjonen; timeren pauses i minnet ved grensen. Gjenopprettet lagring starter ikke timeren automatisk. |
+| M15-005 | Middels | En historisk styrkeøkt kunne avvises av Live dersom dagens mal var byttet til intervallmodus, selv om historikken inneholdt riktige styrkedata. Valg av Live-modus bruker nå øvelsesdataene i den aktuelle loggen/kladden. Dagens mal endrer ikke den lagrede øktens type. |
+
+### Regresjonsdekning og dataintegritet
+
+- Nye Node-tester simulerer feil ved første og andre kladdskriving på HYROX-hvilegrensen, riktig tid ved vellykket innhenting, manuell gjenopptakelse og eksplisitt start av neste stasjon. Historiske styrke- og intervallsnapshots kontrolleres etter at dagens mal er endret.
+- Nye nettleserscenarioer bruker virkelig `localStorage` med selektiv kvotefeil ved andre skriving. De kontrollerer pause på 3 sekunder og 5 sekunder samlet økttid, riktig neste stasjon, ingen automatisk bekreftelse og bevaring av resultater.
+- Uferdig HYROX-tekst eksporteres/importeres som JSON og åpnes igjen etter ekte offline-omlasting. Ugyldig tekst kan ikke bekreftes; korrigerte faktiske verdier (950/850 meter og eksplisitt tid) bevares separat fra plan og målt Live-tid.
+- Historisk styrkeøkt åpnes i riktig Live-modus etter malendring og lagres på nytt med samme logg-ID og identiske øvelsesdata.
+- Norsk/engelsk, neste-del-forhåndsvisning og skjermbredder 320/375/393/1280 px kontrolleres uten horisontal siderulling eller app-JavaScript-feil.
+- Ingen lagringsnøkler, JSON-datastruktur, synlig versjonsmerke eller produksjonsdata endres. PWA-ressursversjonen er koordinert til `live-v2-20261210-3` i HTML, PWA-script og service worker for å unngå en blanding av gamle og nye ressurser.
+
+### Endelige testresultater etter retting
+
+- **1229/1229 Node-tester bestod**, 0 feil og 0 hoppet over. Alle 1224 tidligere tester er beholdt; fem nye regresjonstester er lagt til. Den målrettede Live-pakken har **99/99 bestått**.
+- **20/20 nettlesertestskript bestod** i en full ny kjøring etter rettingene. Alle tidligere scenarioer er beholdt; ingen testkrav er svekket.
+- Live-scenarioene bestod ved **320, 375, 393 og 1280 px**, inkludert nye feiltilfeller, norsk/engelsk, neste stasjon, faktisk kontra planlagt distanse/tid, JSON-rundtur og ekte offline-omlasting.
+- Ingen app-JavaScript-feil eller horisontal siderulling ble observert i de utvidede Live-scenarioene.
+- I tillegg ga 18 separate sammenligninger av tids-/distanseintervaller og seks HYROX-sammenligninger samme resultat i forgrunn og ved bakgrunnsinnhenting. Timede grenser, manuelle distansestopp, stasjonstid, overgang, hvile og registrerte felt inngikk. Disse tilleggskontrollene kommer utenom antallet vedlikeholdte Node-tester.
+- Tidligere logging, kladder, historikk, Analytics, øktbyggere, HYROX, bibliotek, uke-/flerukersplanlegging, Fuel, Smart Program Builder og offline/PWA bestod i fullpakken.
+- `git diff --check` bestod. De testede appressursene er kontrollert uendret etter fullkjøringen. Ressursrelease `live-v2-20261210-3` er lik i HTML, PWA-script og service worker.
+- Endringene ligger lokalt på samme feature-branch med utgangspunkt i `8a5073a`. Ingen commit, push, PR, merge eller publisering er utført i denne runden. Anbefaling: klar for målrettet manuell PC-/iPhone-testing; fysisk Safari og installert PWA er fortsatt manuelle akseptansekriterier.
+
+Nettlesertestskript som bestod:
+
+- `tests/browser-advanced-interval-builder.py`
+- `tests/browser-available-training-days.py`
+- `tests/browser-drafts-distance.py`
+- `tests/browser-exercise-library.py`
+- `tests/browser-free-workout-builder.py`
+- `tests/browser-fuel.py`
+- `tests/browser-history.py`
+- `tests/browser-hyrox-exercise-picker.py`
+- `tests/browser-hyrox-round-builder.py`
+- `tests/browser-import.py`
+- `tests/browser-live-workout.py`
+- `tests/browser-logging-cards-shortened.py`
+- `tests/browser-multiweek-programs.py`
+- `tests/browser-offline-pwa.py`
+- `tests/browser-performance-analytics.py`
+- `tests/browser-personal-smart-program.py`
+- `tests/browser-premium-ux.py`
+- `tests/browser-week-planning.py`
+- `tests/browser-workout-cards.py`
+- `tests/browser-workout-management.py`
+
+### Målrettet manuell etterkontroll
+
+- [ ] HYROX: la en hvile fullføres i bakgrunnen; bekreft at overskytende tid normalt tilhører overgangen, ikke hvilen.
+- [ ] Simuler lagringsfeil ved faseovergang: timeren skal bli pauset, riktige felt skal bestå, og gjenopptakelse skal kreve handling.
+- [ ] Åpne en historisk styrkeøkt etter malendring; kontroller opprinnelig type, faktiske verdier og samme historikk-ID ved ny lagring.
+- [ ] Gjenta bakgrunn/låst skjerm, overgang, distansebekreftelse, uferdig tekst og offline-gjenåpning i Safari og installert PWA på fysisk iPhone.
+
+Begrensninger: Nettlesertestene bruker Chromium og simulerte klokke-/synlighetshendelser. De verifiserer ikke iOS sin faktiske bakgrunnskjøring eller lyd under låst skjerm. Ved tvungen avslutning mens lagring er blokkert kan verdier som bare finnes i minnet ikke garanteres gjenopprettet. Kontrollert veggklokkeinnhenting gir fortsatt ingen GPS-måling eller automatisk bekreftelse av faktiske resultater.
 
 ## QA pass on initial M15 commit 64aec6a
 
