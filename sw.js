@@ -1,19 +1,20 @@
 'use strict';
 // Internal resource release only. The app's visible version and data schema do not change.
-const RELEASE = 'live-20261210-1';
+const RELEASE = 'analytics-20261210-2';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = 'hybrid-shell:' + encodeURIComponent(SCOPE.href) + ':';
 const CACHE_NAME = CACHE_PREFIX + RELEASE;
-const ASSETS = ['index.html','pwa.js','live-workout.js','live-workout.css','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/icon-maskable-512.png','icons/apple-touch-icon.png'];
+const ASSETS = ['index.html','pwa.js','live-workout.js','live-workout.css','analytics.js','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/icon-maskable-512.png','icons/apple-touch-icon.png'];
 const assetURLs = ASSETS.map(path => new URL(path, SCOPE).href);
 // Fuel predates Live Workout and had exactly these seven shell resources.
-const legacyFuelURLs = assetURLs.filter(url=>!url.endsWith('/live-workout.js')&&!url.endsWith('/live-workout.css'));
+const legacyLiveURLs = assetURLs.filter(url=>!url.endsWith('/analytics.js'));
+const legacyFuelURLs = legacyLiveURLs.filter(url=>!url.endsWith('/live-workout.js')&&!url.endsWith('/live-workout.css'));
 const activationTokens = new Map();
 function belongs(url){return url.origin===SCOPE.origin && url.pathname.startsWith(SCOPE.pathname)}
 async function completeCache(name=CACHE_NAME){
  if(!(await caches.has(name)))return false;
  const release=name.slice(CACHE_PREFIX.length);
- const required=release==='fuel-20261205-1'?legacyFuelURLs:assetURLs;
+ const required=release==='fuel-20261205-1'?legacyFuelURLs:['live-20261209-1','live-20261209-2','live-20261209-3','live-20261210-1'].includes(release)?legacyLiveURLs:assetURLs;
  const cache=await caches.open(name),responses=await Promise.all(required.map(url=>cache.match(url)));
  if(responses.some(response=>!response||!response.ok))return false;
  const bodies=await Promise.all(responses.map(response=>response.arrayBuffer()));

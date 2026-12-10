@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
 BASE_RELEASE=(ROOT/'sw.js').read_text().split("const RELEASE = '",1)[1].split("'",1)[0]
-FILES=['index.html','pwa.js','live-workout.js','live-workout.css','sw.js','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/icon-maskable-512.png','icons/apple-touch-icon.png']
+FILES=['index.html','pwa.js','live-workout.js','live-workout.css','analytics.js','sw.js','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/icon-maskable-512.png','icons/apple-touch-icon.png']
 class Handler(SimpleHTTPRequestHandler):
     extensions_map={**SimpleHTTPRequestHandler.extensions_map,'.webmanifest':'application/manifest+json','.js':'application/javascript'}
     def log_message(self,*args):pass
@@ -78,7 +78,7 @@ def main():
                     assert json.loads(manifest['data'])['start_url']=='./'
                     names=page.evaluate('caches.keys()');owned=[n for n in names if n.startswith('hybrid-shell:')];assert len(owned)==1
                     resources=page.evaluate('''async name => (await (await caches.open(name)).keys()).map(r=>r.url)''',owned[0])
-                    assert len(resources)==9 and all(r.startswith(url) for r in resources)
+                    assert len(resources)==10 and all(r.startswith(url) for r in resources)
                     def nav(label):page.locator('#mobileNav' if width<760 else '#sidenav').get_by_role('button',name=label,exact=False).click()
                     # Create an actual planned occurrence before disconnecting.
                     nav('Plan');page.get_by_role('button',name='Ekstra økt denne uken',exact=True).click()
