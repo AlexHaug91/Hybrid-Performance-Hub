@@ -362,8 +362,10 @@
     }))render(true);
   }
   function markReview(index,kind) {
-    const p=flatten()[index];
-    if(!p||!['done','skip'].includes(kind))return;
+    const s=activeState(),p=flatten()[index];
+    if(s?.status!=='review'||!p||!['done','skip'].includes(kind))return;
+    const error=inputError({...s,entryIndex:index,inputs:s.inputs?.entryIndex===index?s.inputs:undefined});
+    if(kind==='done'&&error){notice(error);return;}
     if(kind==='done'&&p.item.intervalPlan?.basis==='distance'&&!(vnum(p.entry.value)>0)){notice(text('Bekreft faktisk distanse før du fortsetter.'));return;}
     if(commit(function(l){
       const measured=l.timings?.[index]||0;
@@ -698,7 +700,7 @@
     const roundLabel=ri>=0?text('Runde')+' '+(ri+1)+' / '+logState.hyroxRounds.rounds.length:'';
     const extra=background(s)?'<div class="live-times"><div><small>'+esc(text('ØKTTID'))+'</small><strong data-live-total>'+formatMs(elapsed(s,'elapsedMs',now))+'</strong></div>'+(ri>=0?'<div><small>'+esc(roundLabel)+'</small><strong data-live-round>'+formatMs(roundMs(s,p,list,now)||0)+'</strong></div>':'')+'</div>':'';
     const summary=ended&&background(s)?'<div class="live-times"><div><small>'+esc(text('Målt økttid'))+'</small><strong>'+formatMs(s.elapsedMs)+'</strong></div><div><small>'+esc(text('Overgangstid'))+'</small><strong>'+formatMs(s.transitionMs)+'</strong></div></div>'+
-     (s.mode==='hyrox'?'<p>'+esc(text('Bekreftet løpsdistanse'))+': '+(confirmedRunMeters(list)==null?'–':esc(displayNumber(confirmedRunMeters(list)/1000))+' km')+'</p><div class="live-review-list">'+logState.hyroxRounds.rounds.map((r,i)=>'<div class="live-review-row"><span>'+esc(text('Runde'))+' '+(i+1)+'</span><strong>'+formatMs(list.reduce((n,p,k)=>n+(p.item.hyrox.roundId===r.id&&p.item.hyrox.station!=='rest'?((s.timings[k]||0)+(s.transitions?.[k]||0)):0),0))+'</strong></div>').join('')+'</div>':'')+
+     (s.mode==='hyrox'?'<p>'+esc(text('Bekreftet løpsdistanse'))+': '+(confirmedRunMeters(list)==null?'–':esc(displayNumber(confirmedRunMeters(list)/1000))+' km')+'</p><div class="live-review-list">'+logState.hyroxRounds.rounds.map((r,i)=>'<div class="live-review-row"><span>'+esc(text('Runde'))+' '+(i+1)+'</span><strong>'+formatMs(roundMs(s,list.find(p=>p.item.hyrox.roundId===r.id),list,now)||0)+'</strong></div>').join('')+'</div>':'')+
      '<div class="live-actions"><button data-live-action="use-duration" class="live-secondary">'+esc(text('Bruk målt økttid'))+'</button></div>':'';
     const html=fragment('<header class="live-header"><div><div class="live-kicker">● LIVE WORKOUT</div><h2 id="liveTitle">')+esc(title)+fragment('</h2><p>')+esc(text(modeTitle))+' · '+esc(text(statusText))+fragment('</p></div><button data-live-action="close" class="live-close" aria-label="Lukk Live-visning">✕</button></header>')+
       fragment('<section class="live-timer"><span>')+text(s.transition?'OVERGANGSTID':s.rest?'HVILETID':currentPhase!==null?'GJENSTÅENDE TID':s.mode==='strength'?'ØKTTID':'DELTID')+fragment('</span><strong aria-live="off">')+timerText+fragment('</strong><small>')+text(s.status==='paused'?'Timer pauset':background(s)?'Bakgrunnstid beregnes ved gjenåpning':'Automatisk pause når appen går i bakgrunnen')+fragment('</small></section>')+extra+
@@ -727,7 +729,7 @@
   function backgroundCheckpoint(){
     if(!background())return suspend();
     const saved=captureInputs(currentInputs());
-    if(!saved){pauseInMemory(text('Timeren er pauset fordi kladden ikke kunne lagres.'));return false;}
+    if(!saved){const s=activeState();pauseInMemory(text('Timeren er pauset fordi kladden ikke kunne lagres.'),s.transition?null:timedDuration(flatten()[s.entryIndex],s));return false;}
     return true;
   }
   document.addEventListener('visibilitychange',function(){

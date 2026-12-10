@@ -502,3 +502,15 @@ test('M15: review editing restores measured time and can confirm actual distance
 test('M15: invalid timed field after a long background gap pauses at the known boundary',()=>{
  const h=harness();m15Mixed(h);h.action('pause');liveInput(h,'qty','-');h.visibility(true);h.gap(15000);h.visibility(false);assert.equal(h.snapshot('logState.liveWorkout.status'),'paused');assert.equal(h.snapshot('logState.liveWorkout.phaseElapsedMs'),5000);assert.equal(h.snapshot('logState.liveWorkout.entryIndex'),0);assert.equal(h.snapshot('countLog().done'),0)
 });
+test('M15 QA: review cannot confirm an invalid result in a different HYROX row',()=>{
+ const h=harness();m15Hyrox(h);h.action('review');h.run('logState.items[1].entries[0].hyroxInput.reps="3.5"');h.action('review-done',1);assert.equal(h.snapshot('logState.items[1].entries[0].done'),false);assert.equal(h.snapshot('countLog().done'),0)
+});
+test('M15 QA: reviewing during a transition includes measured transition in its round',()=>{
+ const h=harness();m15Hyrox(h);h.action('pause');h.advance(5000);liveInput(h,'hyrox-meters','900');h.action('done');h.advance(3000);h.action('review');assert.match(h.body.innerHTML,/Runde 1<\/span><strong>00:08<\/strong>/);assert.equal(h.snapshot('window.HybridLive.timingSnapshot().transitions[1]'),3000)
+});
+test('M15 QA: partial HYROX save resumes first unconfirmed station and same log ID',()=>{
+ const h=harness();m15Hyrox(h);h.action('pause');h.advance(5000);liveInput(h,'hyrox-meters','900');h.action('done');h.advance(3000);h.action('review');h.action('partial');const id=h.snapshot('data.logs[0].id');returnToLive(h,id);assert.equal(h.snapshot('logState.liveWorkout.entryIndex'),1);assert.equal(h.snapshot('logState.liveWorkout.elapsedMs'),8000);assert.equal(h.snapshot('logState.liveWorkout.transitionMs'),3000);h.action('pause');h.advance(2000);liveInput(h,'hyrox-reps','18');h.action('done');h.action('review');h.action('partial');assert.equal(h.snapshot('data.logs.length'),1);assert.equal(h.snapshot('data.logs[0].id'),id);assert.equal(h.snapshot('data.logs[0].liveTiming.elapsedMs'),10000)
+});
+test('M15 QA: failed pagehide write after suspended timed phase never accrues more than the phase boundary',()=>{
+ const h=harness();m15Mixed(h);h.action('pause');h.visibility(true);h.gap(15000);h.blocked.add(DRAFTS);h.pagehide();assert.equal(h.snapshot('logState.liveWorkout.status'),'paused');assert.equal(h.snapshot('logState.liveWorkout.phaseElapsedMs'),5000);assert.equal(h.snapshot('countLog().done'),0)
+});

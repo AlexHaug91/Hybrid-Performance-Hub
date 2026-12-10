@@ -1,7 +1,7 @@
 # Milepæl 15 – Live Workout 2.0
 
 Baseline: published M14 main commit `30ce3df4f05f433b1afc3dc7629b7bf240f82f71`. Feature branch only.
-PWA resource version: `live-v2-20261210-1`. Existing visible app version, JSON version 1 and storage keys unchanged.
+PWA resource version: `live-v2-20261210-2`. Existing visible app version, JSON version 1 and storage keys unchanged.
 
 ## Scope and behavior
 
@@ -44,3 +44,12 @@ Chromium execution blocked in implementation environment: /usr/bin/chromium laun
 - [ ] 15H: Norwegian/English labels, layouts on phone and desktop, offline reopening, PWA update guard.
 
 No PR, merge or publication without user approval.
+
+## QA pass on initial M15 commit 64aec6a
+
+- M15-001: Review confirmation validates the selected HYROX row, not just the current row. Invalid repetitions cannot be confirmed.
+- M15-002: Round summary includes ongoing transition time when reviewing before starting the next station.
+- M15-003: Storage failure during delayed pagehide stops at the known timed-phase boundary rather than crediting excess time to that phase.
+- Same-ID partial HYROX reopening and re-saving verified, preserving measured and transition time.
+- Codex Cloud authentication returned 401; local Codex failed to initialize (read-only filesystem). This QA is a direct review, not an independent Codex review. Chromium remains unavailable.
+- Updated full Node suite: 1224/1224 passed (94/94 Live tests, 20 new M15 regression cases total). Python syntax and git diff --check passed. Browser scenarios also cover mixed time/distance background catch-up, but browser execution is still pending.

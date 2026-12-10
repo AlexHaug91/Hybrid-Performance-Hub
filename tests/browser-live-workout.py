@@ -263,6 +263,34 @@ def live_v2_regressions(browser,url,width,height):
     assert not errors,errors
     context.close()
 
+    # Mixed time/distance plan: advance only the timed segment on return.
+    context=browser.new_context(viewport={'width':width,'height':height},is_mobile=width<760,has_touch=width<760)
+    page=context.new_page();errors=[]
+    page.on('pageerror',lambda error:errors.append(str(error)))
+    page.on('dialog',lambda d:d.accept())
+    page.goto(url);page.wait_for_function('!!window.HybridLive')
+    page.evaluate("""() => {const w=data.workouts.find(w=>w.id==='interval');w.exercises=[
+      makeIntervalPart('Oppvarming',{basis:'time',seconds:5,meters:null,speedKmh:8,speedUnit:'km/t',distanceUnit:'km',timeUnit:'sec'}),
+      makeIntervalPart('Intervall',{basis:'distance',seconds:null,meters:1000,speedKmh:12,speedUnit:'km/t',distanceUnit:'km',timeUnit:'sec'}),
+      makeIntervalPart('Pause',{basis:'time',seconds:3,meters:null,speedKmh:null,speedUnit:'km/t',distanceUnit:'km',timeUnit:'sec'})];
+      quickLog('interval',iso(new Date()));HybridLive.openFromLog()}""")
+    dialog=page.locator('#liveWorkoutDialog')
+    assert '1 km' in dialog.locator('.live-next').text_content()
+    dialog.locator('[data-live-action="pause"]').click()
+    page.evaluate("""() => {Object.defineProperty(document,'visibilityState',{configurable:true,value:'hidden'});document.dispatchEvent(new Event('visibilitychange'));const now=Date.now;Date.now=()=>now()+15000;Object.defineProperty(document,'visibilityState',{configurable:true,value:'visible'});document.dispatchEvent(new Event('visibilitychange'))}""")
+    assert page.evaluate('logState.liveWorkout.entryIndex')==1
+    assert page.evaluate('logState.liveWorkout.phaseElapsedMs')>=10000
+    assert page.evaluate('countLog().done')==0
+    dialog.locator('[data-live-field="value"]').fill('0.95')
+    dialog.locator('[data-live-field="qty"]').fill('')
+    dialog.locator('[data-live-action="done"]').click()
+    assert page.evaluate('logState.items[1].entries[0].done')
+    assert page.evaluate('logState.items[1].entries[0].value')=='0.95'
+    assert page.evaluate('logState.liveWorkout.entryIndex')==2
+    assert not errors,errors
+    context.close()
+    print(f'PASS M15 {width}x{height}: HYROX result, transitions, next preview and mixed interval background timing',flush=True)
+
 def main():
     server=ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=str(ROOT.parent)))
     Thread(target=server.serve_forever,daemon=True).start()
