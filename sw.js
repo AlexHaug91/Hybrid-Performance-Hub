@@ -1,19 +1,23 @@
 'use strict';
 // Internal resource release only. The app's visible version and data schema do not change.
-const RELEASE = 'fuel-20261205-1';
+const RELEASE = 'live-20261210-1';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = 'hybrid-shell:' + encodeURIComponent(SCOPE.href) + ':';
 const CACHE_NAME = CACHE_PREFIX + RELEASE;
-const ASSETS = ['index.html','pwa.js','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/icon-maskable-512.png','icons/apple-touch-icon.png'];
+const ASSETS = ['index.html','pwa.js','live-workout.js','live-workout.css','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/icon-maskable-512.png','icons/apple-touch-icon.png'];
 const assetURLs = ASSETS.map(path => new URL(path, SCOPE).href);
+// Fuel predates Live Workout and had exactly these seven shell resources.
+const legacyFuelURLs = assetURLs.filter(url=>!url.endsWith('/live-workout.js')&&!url.endsWith('/live-workout.css'));
 const activationTokens = new Map();
 function belongs(url){return url.origin===SCOPE.origin && url.pathname.startsWith(SCOPE.pathname)}
 async function completeCache(name=CACHE_NAME){
  if(!(await caches.has(name)))return false;
- const cache=await caches.open(name),responses=await Promise.all(assetURLs.map(url=>cache.match(url)));
+ const release=name.slice(CACHE_PREFIX.length);
+ const required=release==='fuel-20261205-1'?legacyFuelURLs:assetURLs;
+ const cache=await caches.open(name),responses=await Promise.all(required.map(url=>cache.match(url)));
  if(responses.some(response=>!response||!response.ok))return false;
  const bodies=await Promise.all(responses.map(response=>response.arrayBuffer()));
- const decoder=new TextDecoder(),release=name.slice(CACHE_PREFIX.length),html=decoder.decode(bodies[0]),script=decoder.decode(bodies[1]);
+ const decoder=new TextDecoder(),html=decoder.decode(bodies[0]),script=decoder.decode(bodies[1]);
  return html.includes('name="hybrid-shell-release" content="'+release+'"')&&script.includes("const RELEASE = '"+release+"'");
 }
 async function sameResources(cache,resources){
@@ -34,7 +38,7 @@ async function downloadResources(){
   const url=assetURLs[i],response=await fetch(new Request(url,{cache:'reload',credentials:'same-origin',redirect:'error',signal:controller.signal}));
   if(!response.ok||!['basic','default'].includes(response.type)||(response.url&&response.url!==url))throw Error('Invalid app resource');
   const type=response.headers.get('content-type')||'';
-  if(i===0&&!type.includes('text/html')||i===1&&!/javascript/.test(type)||i===2&&!/json/.test(type)||i>=3&&!type.includes('image/png'))throw Error('Unexpected resource type');
+  if(i===0&&!type.includes('text/html')||url.endsWith('.js')&&!/javascript/.test(type)||url.endsWith('.css')&&!/text\/css/.test(type)||url.endsWith('.webmanifest')&&!/json/.test(type)||url.endsWith('.png')&&!type.includes('image/png'))throw Error('Unexpected resource type');
   resources.push({bytes:await response.arrayBuffer(),headers:response.headers});
   }finally{clearTimeout(timer)}
  }
