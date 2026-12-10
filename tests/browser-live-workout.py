@@ -229,6 +229,40 @@ def final_stabilization_regressions(browser,url,width,height):
     assert not errors,errors;context.close()
     print(f'PASS M13-010–011 {width}x{height}: blocked-storage memory pause/recovery/manual resume; ordinary raw correction, no invalid history, offline reload, JSON round-trip and decimal-minute units',flush=True)
 
+def live_v2_regressions(browser,url,width,height):
+    context=browser.new_context(viewport={'width':width,'height':height},is_mobile=width<760,has_touch=width<760)
+    page=context.new_page();errors=[]
+    page.on('pageerror',lambda error:errors.append(str(error)))
+    page.on('dialog',lambda d:d.accept())
+    page.goto(url);page.wait_for_function('!!window.HybridLive')
+    page.evaluate("""(()=>{const w=data.workouts.find(w=>w.id==='hyrox');w.mode='hyrox_rounds';w.hyroxRounds={rounds:[{id:'r1'},{id:'r2'}],restSeconds:3};w.exercises=[];for(const id of ['r1','r2']){const run=newHyroxPart(id,'run');run.hyrox.plan.meters=1000;const wall=newHyroxPart(id,'wall');wall.hyrox.plan.reps=20;wall.hyrox.plan.kg=6;w.exercises.push(run,wall)}})();persist();quickLog('hyrox',iso(new Date()));HybridLive.openFromLog()""")
+    dialog=page.locator('#liveWorkoutDialog')
+    assert dialog.is_visible() and 'Wall Balls' in dialog.text_content()
+    assert dialog.evaluate('(e)=>e.scrollWidth<=e.clientWidth')
+    dialog.locator('[data-live-action="pause"]').click()
+    dialog.locator('[data-live-field="hyrox-meters"]').fill('950')
+    page.evaluate("""() => {Object.defineProperty(document,'visibilityState',{configurable:true,value:'hidden'});document.dispatchEvent(new Event('visibilitychange'));const now=Date.now;Date.now=()=>now()+10000;Object.defineProperty(document,'visibilityState',{configurable:true,value:'visible'});document.dispatchEvent(new Event('visibilitychange'))}""")
+    assert page.evaluate('logState.liveWorkout.status')=='active'
+    assert page.evaluate('logState.liveWorkout.phaseElapsedMs')>=10000
+    assert page.evaluate('countLog().done')==0
+    dialog.locator('[data-live-action="done"]').click()
+    assert page.evaluate('logState.liveWorkout.transition')
+    assert page.evaluate('logState.items[0].entries[0].hyroxInput.meters')=='950'
+    dialog.locator('[data-live-action="start-next"]').click()
+    assert not page.evaluate('logState.liveWorkout.transition')
+    dialog.locator('[data-live-field="hyrox-reps"]').fill('18')
+    dialog.locator('[data-live-field="hyrox-kg"]').fill('6')
+    dialog.locator('[data-live-action="done"]').click()
+    dialog.locator('[data-live-action="review"]').click()
+    dialog.locator('[data-live-action="use-duration"]').click()
+    dialog.locator('[data-live-action="partial"]').click()
+    assert not dialog.is_visible()
+    assert page.evaluate('data.logs[0].exercises[0].sets[0].hyroxActual.meters')==950
+    assert page.evaluate('data.logs[0].liveTiming.elapsedMs')>=10000
+    assert page.evaluate('data.logs[0].exercises[1].sets[0].hyroxActual.reps')==18
+    assert not errors,errors
+    context.close()
+
 def main():
     server=ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=str(ROOT.parent)))
     Thread(target=server.serve_forever,daemon=True).start()
@@ -313,6 +347,7 @@ def main():
                 context.close()
                 stabilization_regressions(browser,f'http://127.0.0.1:{server.server_port}/Hybrid-Performance-Hub/',width,height)
                 final_stabilization_regressions(browser,f'http://127.0.0.1:{server.server_port}/Hybrid-Performance-Hub/',width,height)
+                live_v2_regressions(browser,f'http://127.0.0.1:{server.server_port}/Hybrid-Performance-Hub/',width,height)
             browser.close()
     finally:server.shutdown()
 
