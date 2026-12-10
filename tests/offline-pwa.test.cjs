@@ -147,3 +147,13 @@ test('M14: previous complete nine-file Live cache retained; analytics resource r
  await w.lifecycle('activate');assert.equal(w.stores.get(previous).size,9);
  const failed=worker({fail:['analytics.js']});await assert.rejects(failed.lifecycle('install'));assert.ok(!failed.stores.has(CURRENT));
 });
+test('M14 stabilization: the previous complete ten-file analytics release survives activation',async()=>{
+ const w=worker();await w.lifecycle('install');const old=new Map();
+ for(const [url,response] of w.stores.get(CURRENT)){
+  if(url.endsWith('index.html')||url.endsWith('pwa.js'))old.set(url,new Response((await response.clone().text()).replaceAll(RELEASE,'analytics-20261210-1'),{headers:response.headers}));
+  else old.set(url,response.clone());
+ }
+ const previous=PREFIX+'analytics-20261210-1';w.stores.set(previous,old);
+ await w.lifecycle('activate');assert.equal(w.stores.get(previous),old);assert.equal(old.size,10);
+ assert.equal((await w.message('CACHE_STATUS')).ready,true);
+});

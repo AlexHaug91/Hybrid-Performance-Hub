@@ -53,3 +53,56 @@ test('render all categories, period controls, language, escaping and data edits'
   data.logs=[];A.render(data,'en');assert.match(host.html,/No recorded values/);assert.doesNotMatch(host.html,/Wall Balls/);
  }finally{delete global.document}
 });
+
+test('M14-001: confirmed repetitions survive an unknown load without inventing volume or 1RM',()=>{
+ const a=cur([log('a',[weight([entry(null,5),entry(75,null),entry(null,null)])])]);
+ assert.equal(a.summary.reps,5);assert.equal(a.summary.volume,null);
+ assert.equal(a.strength.length,2);assert.equal(a.strength[0].kg,null);
+ assert.equal(a.strength[0].estimated,null);assert.equal(a.strength[1].kg,75);
+});
+for(const unit of ['kg','kg/hånd','kg inkl. slede'])test('M14-001: explicit zero repetitions remain zero for '+unit,()=>{
+ const a=cur([log('a',[weight([entry(75,0)],{unit})])]);
+ assert.equal(a.summary.reps,0);assert.equal(a.strength[0].volume,0);
+ assert.equal(a.strength[0].estimated,null);assert.equal(a.summary.volume,unit==='kg'?0:null);
+});
+test('M14-001: zero bodyweight repetitions differ from missing and fractional repetitions',()=>{
+ const a=cur([log('a',[{name:'Push-ups',kind:'reps',unit:'reps',sets:[entry(0,null),entry(null,null),entry(1.5,null)]}])]);
+ assert.equal(a.summary.reps,0);assert.equal(a.strength.length,1);
+});
+for(const station of ['burpees','lunges'])test('M14-002: '+station+' compares recorded reps or meters without mixing groups',()=>{
+ const kg=station==='lunges'?20:null;
+ const a=cur([log('a',[
+  hyrox(station,{reps:20,seconds:60,kg}),hyrox(station,{reps:20,seconds:50,kg}),
+  hyrox(station,{reps:30,seconds:80,kg}),hyrox(station,{meters:20,seconds:50,kg}),
+  hyrox(station,{seconds:30,kg}),hyrox(station,{reps:0,seconds:30,kg})
+ ])]);
+ assert.deepEqual(a.hyrox.map(p=>p.comparable),[true,true,true,true,false,false]);
+ assert.equal(A.groups(a.hyrox.filter(p=>p.comparable)).size,3);
+ if(station==='lunges')assert.equal(cur([log('b',[hyrox(station,{reps:20,seconds:60})])]).hyrox[0].comparable,false);
+});
+for(const station of ['row','ski','push','strength','custom','rest'])test('M14-003: a '+station+' station renamed Running never counts as running',()=>{
+ const actual={meters:['strength','rest'].includes(station)?null:1000,seconds:300,kg:['push','strength','custom'].includes(station)?20:null,reps:['strength','custom'].includes(station)?10:null,note:''};
+ const e=hyrox(station,actual);e.name='Running';
+ const a=cur([log('a',[e])]);assert.equal(a.runs.length,0);assert.equal(a.summary.meters,null);assert.equal(a.summary.pace,null);assert.equal(A.records(a.runs).size,0);
+});
+test('M14-003: explicit non-running library metadata overrides a misleading running name',()=>{
+ const e=run(5000,1500);e.name='Løping';e.libraryId='hyrox.row';e.librarySnapshot={hyroxStation:'row'};
+ assert.equal(cur([log('a',[e])]).summary.meters,null);
+});
+test('M14-003: running IDs and saved station metadata still identify renamed real runs',()=>{
+ const renamed=run(1000,300);renamed.name='Min egen øvelse';renamed.libraryId='running.easy_run';
+ const station=hyrox('run',{meters:1000,seconds:300});station.name='SkiErg';
+ const a=cur([log('a',[renamed,station])]);assert.equal(a.summary.meters,2000);assert.equal(a.summary.pace,300);
+});
+test('M14-004: old structured strength logs without kind keep recorded weight, reps and volume',()=>{
+ const e=weight([entry(75,5)],{kind:undefined});const source={logs:[log('a',[e],{status:undefined})]};
+ const before=JSON.stringify(source),a=A.analyze(source,7,today).current;
+ assert.equal(a.summary.volume,375);assert.equal(a.summary.reps,5);assert.equal(a.strength[0].estimated,87.5);assert.equal(JSON.stringify(source),before);
+});
+test('M14-004: old bodyweight sets without kind retain explicit zero repetitions',()=>{
+ const a=cur([log('a',[{name:'Push-ups',unit:'reps',sets:[entry(0,null),entry(5,null)]}])]);assert.equal(a.summary.reps,5);assert.equal(a.strength.length,2);
+});
+test('M14-004: old interval logs without kind use saved speed and minutes without plan fallback',()=>{
+ const a=cur([log('a',[{name:'Intervall',unit:'km/t',dose:'99',target:'99',sets:[entry(12,5)]}],{type:'interval',status:undefined})]);
+ assert.equal(a.summary.meters,1000);assert.equal(a.summary.pace,300);assert.equal(A.records(a.runs).size,0);
+});

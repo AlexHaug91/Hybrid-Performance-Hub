@@ -9,6 +9,7 @@
  const positive=n=>typeof n==='number'&&Number.isFinite(n)&&n>0;
  const nonnegative=n=>typeof n==='number'&&Number.isFinite(n)&&n>=0;
  const integer=n=>positive(n)&&Number.isInteger(n);
+ const repetitions=n=>nonnegative(n)&&Number.isInteger(n);
  const validDate=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&!isNaN(Date.parse(s))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s;
  const dateKey=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
  const shift=(d,n)=>{const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
@@ -23,15 +24,21 @@
  const norm=s=>String(s??'').trim().toLowerCase().replace(/\s+/g,' ');
  const identity=e=>e.libraryId?'id:'+e.libraryId:'name:'+norm(e.name);
  const confirmed=e=>Array.isArray(e.sets)?e.sets.filter(s=>s?.done===true&&s.skipped!==true):[];
- const running=e=>e.hyrox?.station==='run'||e.librarySnapshot?.hyroxStation==='run'||String(e.libraryId||'').startsWith('running.')||/^(løp(?:ing)?|rolig løp|jogg(?:ing)?|nedjogging|tredemølle(?:løp)?|run(?:ning)?|easy run|treadmill(?: run)?)(?:\b|$)/i.test(e.name||'');
+ const running=e=>{
+  // Saved station/library identities take precedence over editable display names.
+  if(e.hyrox)return e.hyrox.station==='run';
+  if(e.librarySnapshot?.hyroxStation!=null)return e.librarySnapshot.hyroxStation==='run';
+  if(e.libraryId)return e.libraryId.startsWith('running.')||e.libraryId==='hyrox.run';
+  return /^(løp(?:ing)?|rolig løp|jogg(?:ing)?|nedjogging|tredemølle(?:løp)?|run(?:ning)?|easy run|treadmill(?: run)?)(?:\b|$)/i.test(e.name||'');
+ };
  const runRole=e=>/^(oppvarming|warm[ -]?up|intervall|interval|nedjogging|cool[ -]?down|drag|work)(?:\b|$)/i.test(e.name||'');
  const restRole=e=>/^(pause|rest|recovery|hvile)(?:\s+\d+)?$/i.test((e.name||'').trim());
  const stations={ski:['SkiErg','SkiErg'],push:['Sled Push','Sled Push'],pull:['Sled Pull','Sled Pull'],burpees:['Burpee Broad Jumps','Burpee Broad Jumps'],row:['Row','Row'],farmers:['Farmers Carry','Farmers Carry'],lunges:['Sandbag Lunges','Sandbag Lunges'],wall:['Wall Balls','Wall Balls'],run:['Løping','Running']};
  const loaded=new Set(['push','pull','farmers','lunges','wall']);
- function runPoint(e,s){
+ function runPoint(e,s,kind){
   const a=s.hyroxActual||s.actual;
   if(a)return {meters:positive(a.meters)?a.meters:null,seconds:positive(a.seconds)?a.seconds:null,speed:positive(a.speedKmh)?a.speedKmh:null};
-  if(e.kind==='interval'&&positive(s.value)&&positive(s.qty)){
+  if(kind==='interval'&&positive(s.value)&&positive(s.qty)){
    if(e.unit==='km')return {meters:s.value*1000,seconds:s.qty*60,speed:null};
    const speed=e.unit==='min/km'?60/s.value:e.unit==='km/t'||e.unit==='km/h'?s.value:null;
    if(positive(speed))return {meters:speed*s.qty/60*1000,seconds:s.qty*60,speed};
@@ -43,7 +50,8 @@
   if(!stations[station]||!a)return null;
   const meters=positive(a.meters)?a.meters:null,reps=integer(a.reps)?a.reps:null,kg=nonnegative(a.kg)?a.kg:null,seconds=positive(a.seconds)?a.seconds:null;
   const basis=e.hyrox.plan?.loadBasis;
-  const comparable=seconds!==null&&(station==='wall'?reps!==null:meters!==null)&&(!loaded.has(station)||(kg!==null&&['total','per_hand'].includes(basis)));
+  const quantity=station==='wall'?reps!==null:['lunges','burpees'].includes(station)?meters!==null||reps!==null:meters!==null;
+  const comparable=seconds!==null&&quantity&&(!loaded.has(station)||(kg!==null&&['total','per_hand'].includes(basis)));
   // All recorded dimensions are part of the comparison, never planned dimensions.
   return {station,meters,reps,kg,seconds,basis:kg!==null?basis??null:null,comparable,key:JSON.stringify([station,meters,reps,kg,kg!==null?basis??null:null])};
  }
@@ -53,18 +61,20 @@
    if(l.date<range.start||l.date>range.end)continue;
    sessions.push({date:l.date,id:l.id,duration:nonnegative(l.duration)?l.duration:null,rpe:positive(l.rpe)&&l.rpe<=10?l.rpe:null});
    for(const e of l.exercises||[]){
-    const sets=confirmed(e),isRun=running(e)||(e.kind==='interval'&&runRole(e)&&!e.libraryId&&!e.librarySnapshot?.hyroxStation&&!restRole(e));
+    // Match the history editor's legacy interpretation without rewriting records.
+    const kind=e.kind||(l.type==='interval'&&['km/t','min/km'].includes(e.unit)?'interval':['kg','kg/hånd','kg inkl. slede'].includes(e.unit)?'weight':e.unit==='reps'?'reps':'amount');
+    const sets=confirmed(e),isRun=running(e)||(kind==='interval'&&runRole(e)&&!e.libraryId&&!e.librarySnapshot?.hyroxStation&&!restRole(e));
     const base={date:l.date,logId:l.id,name:e.name,snapshot:e.librarySnapshot,key:identity(e)};
     for(const s of sets){
      if(isRun&&!restRole(e)){
-      const p=runPoint(e,s);
+      const p=runPoint(e,s,kind);
       if(p.meters!==null||p.seconds!==null||p.speed!==null)runs.push({...base,...p,recordEligible:!!s.hyroxActual||(e.intervalPlan?e.intervalPlan.basis==='distance':e.unit==='km')});
      }
-     if(e.kind==='weight'&&['kg','kg/hånd','kg inkl. slede'].includes(e.unit)&&nonnegative(s.value)){
-      const reps=integer(s.qty)?s.qty:null,kg=s.value;
-      strength.push({...base,key:base.key+'|'+e.unit,unit:e.unit,kg,reps,volume:reps!==null?kg*reps:null,estimated:kg>0&&reps!==null&&reps<=10?(reps===1?kg:kg*(1+reps/30)):null});
+     if(kind==='weight'&&['kg','kg/hånd','kg inkl. slede'].includes(e.unit)&&(nonnegative(s.value)||repetitions(s.qty))){
+      const reps=repetitions(s.qty)?s.qty:null,kg=nonnegative(s.value)?s.value:null;
+      strength.push({...base,key:base.key+'|'+e.unit,unit:e.unit,kg,reps,volume:kg!==null&&reps!==null?kg*reps:null,estimated:kg>0&&reps>0&&reps<=10?(reps===1?kg:kg*(1+reps/30)):null});
      }
-     if(e.kind==='reps'&&integer(s.value)&&!isRun)strength.push({...base,key:base.key+'|reps',unit:'reps',kg:null,reps:s.value,volume:null,estimated:null});
+     if(kind==='reps'&&repetitions(s.value)&&!isRun)strength.push({...base,key:base.key+'|reps',unit:'reps',kg:null,reps:s.value,volume:null,estimated:null});
     const p=stationPoint(e,s);if(p)hyrox.push({...base,...p});
     }
     // Old saved summaries preserve actual loads/distances, but lack set-level reps/time.
@@ -78,7 +88,7 @@
   const meters=sum(runs.map(p=>p.meters).filter(positive));
   const matchedMeters=sum(matched.map(p=>p.meters)),matchedSeconds=sum(matched.map(p=>p.seconds));
   const pace=matchedMeters&&matchedSeconds?matchedSeconds/(matchedMeters/1000):null;
-  return {sessions,runs,strength,hyrox,summary:{sessions:sessions.length,duration:sum(sessions.map(s=>s.duration).filter(nonnegative)),rpe:mean(sessions.map(s=>s.rpe).filter(positive)),durationCount:sessions.filter(s=>s.duration!==null).length,rpeCount:sessions.filter(s=>s.rpe!==null).length,meters,pace,speed:pace?3600/pace:null,matchedCount:matched.length,volume:sum(strength.filter(p=>p.unit==='kg').map(p=>p.volume).filter(nonnegative)),reps:sum(strength.map(p=>p.reps).filter(integer))}};
+  return {sessions,runs,strength,hyrox,summary:{sessions:sessions.length,duration:sum(sessions.map(s=>s.duration).filter(nonnegative)),rpe:mean(sessions.map(s=>s.rpe).filter(positive)),durationCount:sessions.filter(s=>s.duration!==null).length,rpeCount:sessions.filter(s=>s.rpe!==null).length,meters,pace,speed:pace?3600/pace:null,matchedCount:matched.length,volume:sum(strength.filter(p=>p.unit==='kg').map(p=>p.volume).filter(nonnegative)),reps:sum(strength.map(p=>p.reps).filter(repetitions))}};
  }
  function analyze(source,days=30,today=dateKey(new Date())){
   const range=ranges(days,today),latest=new Map();
