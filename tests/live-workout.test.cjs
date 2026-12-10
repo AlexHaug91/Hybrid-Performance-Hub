@@ -39,7 +39,7 @@ function harness(saved=new Map(),bootstrap=false){
     alert:message=>alerts.push(message),confirm:()=>true,recordToast(){},console});
   vm.runInContext(core,context);
   const run=code=>vm.runInContext(code,context);
-  run("nav=()=>{};toast=recordToast;renderAll=()=>{};renderLogUI=()=>{for(const [id,key] of [['logRpe','rpe'],['logDuration','duration'],['logNotes','notes']])document.getElementById(id).value=logState[key];logState.items.forEach((it,i)=>it.entries.forEach((entry,j)=>{for(const k of ['value','qty'])document.getElementById('l4-'+i+'-'+j+'-'+k).value=entry[k]}));window.HybridLive?.syncManualFields()}");
+  run("nav=()=>{};toast=recordToast;renderAll=()=>{};renderLogUI=()=>{for(const [id,key] of [['logRpe','rpe'],['logDuration','duration'],['logNotes','notes']])document.getElementById(id).value=logState[key];logState.items.forEach((it,i)=>it.entries.forEach((entry,j)=>{for(const k of ['value','qty'])document.getElementById('l4-'+i+'-'+j+'-'+k).value=entry[k];if(entry.hyroxInput)for(const k of Object.keys(entry.hyroxInput))document.getElementById('hr-'+i+'-'+j+'-'+k).value=entry.hyroxInput[k]}));window.HybridLive?.syncManualFields()}");
   const snapshot=code=>JSON.parse(run('JSON.stringify('+code+')'));
   const load=(id='upper')=>{run("document.getElementById('logDate').value='2026-12-09';document.getElementById('logType').value="+JSON.stringify(id)+";renderLogFields()")};
   if(bootstrap)load('interval');
@@ -98,7 +98,7 @@ test('a failed localStorage write cannot record a done set, lose the old draft, 
   assert.equal(h.snapshot('Object.keys(logDrafts).includes(logKey)'),true);
 });
 
-test('interval: only time-based exercises are supported, timer never marks a drag completed',()=>{
+test('interval: timed phase advances, timer never marks a drag completed',()=>{
   const h=harness();h.load('interval');
   const support=h.snapshot('logState.items.map(i=>({kind:i.kind,basis:i.intervalPlan?.basis,seconds:i.intervalPlan?.seconds}))');
   if(support.some(x=>x.basis!=='time'))return;
@@ -446,4 +446,93 @@ test('M13-011: deferred Live bootstrap restores unfinished text in the initial o
  const h=harness();timedPair(h);liveInput(h,'qty','0.');h.action('close');h.run('persist()');
  const reload=harness(new Map(h.saved),true);
  assert.equal(reload.run('document.getElementById("l4-0-0-qty").value'),'0.');assert.equal(reload.run('document.getElementById("logLivePending").hidden'),false);assert.equal(reload.snapshot('logState.liveWorkout.inputs.qty'),'0.');assert.equal(reload.snapshot('logState.items[0].entries[0].qty'),h.snapshot('logState.items[0].entries[0].qty'));assert.equal(reload.saved.get(DRAFTS),h.saved.get(DRAFTS));
+});
+
+function m15Mixed(h){
+ h.run("data.workouts.find(w=>w.id==='interval').exercises=[makeIntervalPart('Oppvarming',{basis:'time',seconds:5,meters:null,speedKmh:8,speedUnit:'km/t',distanceUnit:'km',timeUnit:'sec'}),makeIntervalPart('Intervall',{basis:'distance',seconds:null,meters:1000,speedKmh:12,speedUnit:'km/t',distanceUnit:'km',timeUnit:'sec'}),makeIntervalPart('Pause',{basis:'time',seconds:3,meters:null,speedKmh:null,speedUnit:'km/t',distanceUnit:'km',timeUnit:'sec'})]");h.load('interval');assert.equal(h.open(),true);
+}
+function m15Hyrox(h){
+ h.run("(()=>{const w=data.workouts.find(w=>w.id==='hyrox');w.mode='hyrox_rounds';w.hyroxRounds={rounds:[{id:'r1'},{id:'r2'}],restSeconds:3};w.exercises=[];for(const id of ['r1','r2']){const run=newHyroxPart(id,'run');run.hyrox.plan.meters=1000;const wall=newHyroxPart(id,'wall');wall.hyrox.plan.reps=20;wall.hyrox.plan.kg=6;w.exercises.push(run,wall)}})()");
+ h.load('hyrox');assert.equal(h.open(),true);
+}
+test('M15: hybrid mixed intervals preview the next planned distance',()=>{const h=harness();m15Mixed(h);assert.match(h.body.innerHTML,/NESTE DEL/);assert.match(h.body.innerHTML,/Intervall/);assert.match(h.body.innerHTML,/1 km/);assert.equal(h.snapshot('countLog().done'),0)});
+test('M15: time phase catches up in background and stops at manual distance gate',()=>{
+ const h=harness();m15Mixed(h);h.action('pause');h.advance(1000);h.visibility(true);h.gap(9000);h.visibility(false);
+ assert.equal(h.snapshot('logState.liveWorkout.entryIndex'),1);assert.equal(h.snapshot('logState.liveWorkout.phaseElapsedMs'),5000);assert.equal(h.snapshot('logState.liveWorkout.elapsedMs'),10000);assert.equal(h.snapshot('countLog().done'),0);
+ h.visibility(true);h.gap(30000);h.visibility(false);assert.equal(h.snapshot('logState.liveWorkout.entryIndex'),1);assert.equal(h.snapshot('logState.liveWorkout.phaseElapsedMs'),35000);
+});
+test('M15: distance confirm records only actual value and measured time, then timed rest',()=>{
+ const h=harness();m15Mixed(h);h.action('pause');h.advance(5000);h.advance(30000);
+ liveInput(h,'value','');h.action('done');assert.equal(h.snapshot('countLog().done'),0);assert.equal(h.snapshot('logState.liveWorkout.entryIndex'),1);
+ liveInput(h,'value','0.85');h.action('done');assert.equal(h.snapshot('logState.items[1].entries[0].done'),true);assert.equal(h.snapshot('logState.items[1].entries[0].value'),'0.85');assert.equal(h.snapshot('logState.items[1].entries[0].qty'),'0.5');assert.equal(h.snapshot('logState.liveWorkout.entryIndex'),2);h.advance(3000);assert.equal(h.snapshot('logState.liveWorkout.status'),'review');assert.equal(h.snapshot('countLog().done'),1);
+});
+test('M15: manual pause excludes background time on intervals',()=>{const h=harness();m15Mixed(h);h.action('pause');h.advance(2000);h.action('pause');h.visibility(true);h.gap(60000);h.visibility(false);assert.equal(h.snapshot('logState.liveWorkout.elapsedMs'),2000);assert.equal(h.snapshot('logState.liveWorkout.status'),'paused');h.action('pause');h.advance(3000);assert.equal(h.snapshot('logState.liveWorkout.entryIndex'),1)});
+test('M15: timed phases can reconcile multiple boundaries without marking anything',()=>{
+ const h=harness();timedPair(h);h.action('pause');h.visibility(true);h.gap(15000);h.visibility(false);assert.equal(h.snapshot('logState.liveWorkout.status'),'review');assert.equal(h.snapshot('logState.liveWorkout.elapsedMs'),12000);assert.equal(h.snapshot('countLog().done'),0)
+});
+test('M15: HYROX fields and next station are visible, no targets persisted automatically',()=>{
+ const h=harness();m15Hyrox(h);assert.equal(h.snapshot('logState.liveWorkout.mode'),'hyrox');assert.match(h.body.innerHTML,/Wall Balls/);assert.match(h.body.innerHTML,/hyrox-meters/);assert.equal(h.snapshot('logState.items[0].entries[0].hyroxInput.meters'),'');assert.equal(h.snapshot('countLog().done'),0)
+});
+test('M15: HYROX lock duration counts in station, total, then separate transition and explicit next start',()=>{
+ const h=harness();m15Hyrox(h);h.action('pause');h.advance(2000);h.visibility(true);h.gap(10000);h.visibility(false);
+ assert.equal(h.snapshot('logState.liveWorkout.phaseElapsedMs'),12000);assert.equal(h.snapshot('countLog().done'),0);liveInput(h,'hyrox-meters','950');h.action('done');
+ assert.equal(h.snapshot('logState.items[0].entries[0].hyroxInput.seconds'),'0:12');assert.equal(h.snapshot('logState.items[0].entries[0].hyroxInput.meters'),'950');assert.equal(h.snapshot('logState.liveWorkout.transition'),true);assert.equal(h.snapshot('logState.liveWorkout.timings[0]'),12000);
+ h.visibility(true);h.gap(5000);h.visibility(false);assert.equal(h.snapshot('logState.liveWorkout.transitionMs'),5000);assert.equal(h.snapshot('logState.liveWorkout.phaseElapsedMs'),0);
+ h.action('start-next');assert.equal(h.snapshot('logState.liveWorkout.transitions[1]'),5000);assert.equal(h.snapshot('logState.liveWorkout.transition'),false);assert.match(h.body.innerHTML,/hyrox-reps/);assert.match(h.body.innerHTML,/hyrox-kg/);
+ h.advance(4000);liveInput(h,'hyrox-reps','18');liveInput(h,'hyrox-kg','6');h.action('done');assert.equal(h.snapshot('logState.liveWorkout.entryIndex'),2);assert.equal(h.snapshot('logState.liveWorkout.transition'),false);h.advance(3000);assert.equal(h.snapshot('logState.liveWorkout.entryIndex'),3);assert.equal(h.snapshot('countLog().done'),2);assert.equal(h.snapshot('logState.liveWorkout.transition'),true);
+});
+test('M15: active HYROX draft reload reconciles timestamp without duplicate elapsed or completion',()=>{
+ const h=harness();m15Hyrox(h);h.action('pause');h.advance(2000);liveInput(h,'hyrox-meters','800');h.pagehide();const copy=harness(new Map(h.saved));copy.load('hyrox');copy.setClock(Date.parse('2026-12-09T12:00:10Z'));assert.equal(copy.open(),true);
+ assert.equal(copy.snapshot('logState.liveWorkout.elapsedMs'),10000);assert.equal(copy.snapshot('logState.items[0].entries[0].hyroxInput.meters'),'800');assert.equal(copy.snapshot('countLog().done'),0);copy.visibility(false);assert.equal(copy.snapshot('logState.liveWorkout.elapsedMs'),10000)
+});
+test('M15: invalid HYROX raw value survives background and prevents marking',()=>{
+ const h=harness();m15Hyrox(h);h.action('pause');liveInput(h,'hyrox-seconds','5:');h.visibility(true);h.gap(5000);h.visibility(false);h.action('done');assert.equal(h.snapshot('countLog().done'),0);assert.equal(h.snapshot('logState.items[0].entries[0].hyroxInput.seconds'),'5:');liveInput(h,'hyrox-seconds','0:07');h.action('done');assert.equal(h.snapshot('countLog().done'),1);assert.equal(h.snapshot('logState.items[0].entries[0].hyroxInput.seconds'),'0:07')
+});
+test('M15: HYROX partial save keeps measured time and actual fields, JSON validation',()=>{
+ const h=harness();m15Hyrox(h);h.action('pause');h.advance(5000);liveInput(h,'hyrox-meters','950');h.action('done');h.advance(2000);h.action('review');h.action('use-duration');h.action('partial');
+ const rec=h.snapshot('data.logs[0]');assert.equal(rec.status,'partial');assert.equal(rec.exercises[0].sets[0].hyroxActual.meters,950);assert.equal(rec.exercises[0].sets[0].hyroxActual.seconds,5);assert.equal(rec.liveTiming.elapsedMs,7000);assert.equal(rec.liveTiming.transitionMs,2000);assert.equal(h.run('validateBackup({...data,draftsV4:logDrafts}).version'),1);
+});
+test('M15: invalid timing metadata fails backup validation',()=>{const h=harness();m15Hyrox(h);h.run('logState.liveWorkout.timings[999]=123;logDraftPersist()');assert.throws(()=>h.run('validateBackup({...data,draftsV4:logDrafts})'),/Live Workout/)});
+test('M15: backward or unreasonably long clock jump pauses without confirming work',()=>{const h=harness();m15Mixed(h);h.action('pause');h.setClock(Date.parse('2026-12-09T11:59:00Z'));h.visibility(false);assert.equal(h.snapshot('logState.liveWorkout.status'),'paused');assert.equal(h.snapshot('countLog().done'),0)});
+test('M15: background storage failure pauses in memory and retains raw HYROX fields',()=>{const h=harness();m15Hyrox(h);h.action('pause');h.advance(2000);h.blocked.add(DRAFTS);liveInput(h,'hyrox-meters','875');h.visibility(true);assert.equal(h.snapshot('logState.liveWorkout.status'),'paused');assert.equal(h.snapshot('logState.items[0].entries[0].hyroxInput.meters'),'875');h.blocked.clear();h.visibility(false);assert.equal(h.snapshot('countLog().done'),0);assert.equal(h.snapshot('logState.liveWorkout.status'),'paused')});
+test('M15: English HYROX next and timer labels',()=>{const h=harness();m15Hyrox(h);h.run('uiLanguage="en"');h.language();assert.match(h.body.innerHTML,/NEXT PART/);assert.match(h.body.innerHTML,/Background time is reconciled on return/);assert.match(h.body.innerHTML,/Confirm result/);assert.match(h.body.innerHTML,/Wall Balls/)});
+test('M15: review editing restores measured time and can confirm actual distance without restarting',()=>{
+ const h=harness();m15Hyrox(h);h.action('pause');h.advance(5000);h.action('review');h.action('review-edit',0);assert.equal(h.snapshot('logState.liveWorkout.status'),'paused');assert.equal(h.snapshot('logState.liveWorkout.phaseElapsedMs'),5000);liveInput(h,'hyrox-meters','900');h.action('done');assert.equal(h.snapshot('logState.items[0].entries[0].hyroxInput.seconds'),'0:05');assert.equal(h.snapshot('countLog().done'),1)
+});
+test('M15: invalid timed field after a long background gap pauses at the known boundary',()=>{
+ const h=harness();m15Mixed(h);h.action('pause');liveInput(h,'qty','-');h.visibility(true);h.gap(15000);h.visibility(false);assert.equal(h.snapshot('logState.liveWorkout.status'),'paused');assert.equal(h.snapshot('logState.liveWorkout.phaseElapsedMs'),5000);assert.equal(h.snapshot('logState.liveWorkout.entryIndex'),0);assert.equal(h.snapshot('countLog().done'),0)
+});
+test('M15 QA: review cannot confirm an invalid result in a different HYROX row',()=>{
+ const h=harness();m15Hyrox(h);h.action('review');h.run('logState.items[1].entries[0].hyroxInput.reps="3.5"');h.action('review-done',1);assert.equal(h.snapshot('logState.items[1].entries[0].done'),false);assert.equal(h.snapshot('countLog().done'),0)
+});
+test('M15 QA: reviewing during a transition includes measured transition in its round',()=>{
+ const h=harness();m15Hyrox(h);h.action('pause');h.advance(5000);liveInput(h,'hyrox-meters','900');h.action('done');h.advance(3000);h.action('review');assert.match(h.body.innerHTML,/Runde 1<\/span><strong>00:08<\/strong>/);assert.equal(h.snapshot('window.HybridLive.timingSnapshot().transitions[1]'),3000)
+});
+test('M15 QA: partial HYROX save resumes first unconfirmed station and same log ID',()=>{
+ const h=harness();m15Hyrox(h);h.action('pause');h.advance(5000);liveInput(h,'hyrox-meters','900');h.action('done');h.advance(3000);h.action('review');h.action('partial');const id=h.snapshot('data.logs[0].id');returnToLive(h,id);assert.equal(h.snapshot('logState.liveWorkout.entryIndex'),1);assert.equal(h.snapshot('logState.liveWorkout.elapsedMs'),8000);assert.equal(h.snapshot('logState.liveWorkout.transitionMs'),3000);h.action('pause');h.advance(2000);liveInput(h,'hyrox-reps','18');h.action('done');h.action('review');h.action('partial');assert.equal(h.snapshot('data.logs.length'),1);assert.equal(h.snapshot('data.logs[0].id'),id);assert.equal(h.snapshot('data.logs[0].liveTiming.elapsedMs'),10000)
+});
+test('M15 QA: failed pagehide write after suspended timed phase never accrues more than the phase boundary',()=>{
+ const h=harness();m15Mixed(h);h.action('pause');h.visibility(true);h.gap(15000);h.blocked.add(DRAFTS);h.pagehide();assert.equal(h.snapshot('logState.liveWorkout.status'),'paused');assert.equal(h.snapshot('logState.liveWorkout.phaseElapsedMs'),5000);assert.equal(h.snapshot('countLog().done'),0)
+});
+for(const failAt of [1,2])test('M15-004: HYROX rest rollback caps elapsed time when draft write '+failAt+' fails',()=>{
+ const h=harness();m15Hyrox(h);h.action('pause');h.advance(1000);h.action('done');h.action('start-next');h.advance(1000);h.action('done');h.advance(1000);h.visibility(true);h.gap(15000);
+ const original=h.context.localStorage.setItem;let writes=0;h.context.localStorage.setItem=(key,value)=>{if(key===DRAFTS&&++writes>=failAt)throw Error('quota');original(key,value)};
+ h.visibility(false);assert.equal(h.snapshot('logState.liveWorkout.status'),'paused');assert.equal(h.snapshot('logState.liveWorkout.entryIndex'),2);assert.equal(h.snapshot('logState.liveWorkout.phaseElapsedMs'),3000);assert.equal(h.snapshot('logState.liveWorkout.elapsedMs'),5000);assert.equal(h.snapshot('logState.liveWorkout.transitionMs'),0);assert.equal(h.snapshot('countLog().done'),2);
+ h.context.localStorage.setItem=original;h.visibility(false);h.advance(10000);assert.equal(h.snapshot('logState.liveWorkout.status'),'paused');assert.equal(h.snapshot('logState.liveWorkout.elapsedMs'),5000);assert.equal(h.run('validateBackup({...data,draftsV4:logDrafts}).version'),1);
+ h.action('pause');h.advance(250);assert.equal(h.snapshot('logState.liveWorkout.entryIndex'),3);assert.equal(h.snapshot('logState.liveWorkout.transition'),true);assert.equal(h.snapshot('countLog().done'),2);
+});
+test('M15-004: normal HYROX rest catch-up still assigns excess background time to the transition',()=>{
+ const h=harness();m15Hyrox(h);h.action('pause');h.advance(1000);h.action('done');h.action('start-next');h.advance(1000);h.action('done');h.visibility(true);h.gap(15000);h.visibility(false);
+ assert.equal(h.snapshot('logState.liveWorkout.entryIndex'),3);assert.equal(h.snapshot('logState.liveWorkout.elapsedMs'),17000);assert.equal(h.snapshot('logState.liveWorkout.transitionMs'),12000);assert.equal(h.snapshot('logState.liveWorkout.timings[2]'),3000);assert.equal(h.snapshot('countLog().done'),2);
+});
+test('M15-005: a saved strength snapshot remains eligible for Live after its current template becomes interval',()=>{
+ const h=harness();h.load();h.open();h.action('done');h.action('review');h.action('partial');const record=h.snapshot('data.logs[0]');
+ h.run(`data.workouts.find(w=>w.id==='upper').mode='interval';data.workouts.find(w=>w.id==='upper').exercises=[makeIntervalPart('Intervall',{basis:'time',seconds:30,meters:null,speedKmh:12,speedUnit:'km/t',distanceUnit:'km',timeUnit:'sec'})];editSavedLog(${JSON.stringify(record.id)})`);
+ assert.equal(h.open(),true);assert.equal(h.snapshot('logState.liveWorkout.mode'),'strength');assert.deepEqual(h.snapshot('data.logs[0]'),record);assert.equal(h.run('validateBackup({...data,draftsV4:logDrafts}).version'),1);
+ h.action('review');h.action('partial');assert.equal(h.snapshot('data.logs.length'),1);assert.equal(h.snapshot('data.logs[0].id'),record.id);assert.deepEqual(h.snapshot('data.logs[0].exercises'),record.exercises);
+});
+test('M15-005: saved interval snapshots stay intervals after changing the current template to mixed',()=>{
+ const h=harness();m15Mixed(h);h.action('review');h.action('review-done',0);h.action('partial');const record=h.snapshot('data.logs[0]');
+ h.run(`data.workouts.find(w=>w.id==='interval').mode='mixed';data.workouts.find(w=>w.id==='interval').exercises=[{name:'Benkpress',dose:'1 × 5',target:'75',unit:'kg'}];editSavedLog(${JSON.stringify(record.id)})`);
+ assert.equal(h.open(),true);assert.equal(h.snapshot('logState.liveWorkout.mode'),'interval');assert.deepEqual(h.snapshot('data.logs[0]'),record);
 });
