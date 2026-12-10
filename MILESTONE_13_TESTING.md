@@ -64,7 +64,7 @@ De to berørte nettlesertestene er oppdatert uten å fjerne scenarioer: Live-tes
 
 ## Avsluttende stabilisering – M13-010 og M13-011
 
-Utgangspunkt: `52dd675ec50c00ca7626c2155b92fd2bb969d525`. Samme branch og eksisterende datamodell beholdes. Endringene er lokale og ikke committet eller pushet. Intern PWA-release er koordinert til `live-20261210-1` i HTML, PWA-script og service worker; synlig appversjon og JSON-rotversjon er uendret.
+Utgangspunkt: `52dd675ec50c00ca7626c2155b92fd2bb969d525`. Samme branch og eksisterende datamodell beholdes. Endringene er committet og pushet i `570b5a0787b4333c01b097c9e993cedf781cffc0`. Intern PWA-release er koordinert til `live-20261210-1` i HTML, PWA-script og service worker; synlig appversjon og JSON-rotversjon er uendret.
 
 ### M13-010 – sikker pause uten tilgjengelig nettleserlagring
 
@@ -92,7 +92,7 @@ Retur til vanlig logging krever ikke lenger at uferdig tekst først blir et gyld
 
 Testene dekker retur, retting og tømming, blokkerte ugyldige lagringsforsøk, oppdatering av samme historikk-ID, offline-omlasting, første feltvisning etter omlasting uten ekstra omtegning og JSON-eksport/import med uferdig tekst.
 
-Brukeren har opplyst at alle **63 manuelle kontrollpunkter på fysisk iPhone bestod før denne runden**. Det er ikke en ny fysisk test av endringene i M13-010/M13-011; disse skal etterkontrolleres målrettet på telefonen.
+Brukeren rapporterte **63/63 manuelle kontrollpunkter på fysisk iPhone før denne runden** og **12/12 målrettede kontrollpunkter etter siste retting** (2026-12-10), totalt 75/75. Se manuell akseptanse nedenfor.
 
 ## Automatiserte tester
 
@@ -152,7 +152,7 @@ Skript som bestod:
 - Nye nettleserscenarioer dekker blokkert lagring, pause i minnet, gjenopprettet lagring uten automatisk start, eksplisitt gjenopptakelse, uferdig tekst i vanlig logging, korrekt desimalminutt-enhet, første visning etter omlasting, ekte offline-omlasting og JSON-eksport/import med uferdig tekst.
 - Hele pakken bekrefter også tidligere funksjoner: øktkort/-byggere, HYROX, uke-/flerukersplanlegging, bibliotek, Fuel, Smart Program Builder, historikk, kladder, gamle sikkerhetskopier og offline/PWA.
 - `git diff --check` bestod. PWA-release er `live-20261210-1` i alle tre ressurshenvisningene. Eksisterende lagringsnøkler, JSON-datastruktur og synlig appversjon er uendret.
-- Ingen commit, push, PR, merge eller publisering er utført i denne runden. `main` er ikke endret.
+- Den testede koden er committet og pushet som `570b5a0787b4333c01b097c9e993cedf781cffc0`. En uavhengig ny Node-kjøring av denne koden bestod 1155/1155. Chromium-resultatene er fra Codex; ny uavhengig Chromium-kjøring var ikke tilgjengelig. `main` er uendret.
 
 ## Manuell akseptanse på fysisk iPhone
 
@@ -182,6 +182,28 @@ Skript som bestod:
 22. Rediger en kommentar og et annet felt, last om og eksporter/importer en testkopi. Den uferdige teksten skal bestå, men den skal ikke kunne registreres i historikken før retting. Rett den til `82.5`, lagre og kontroller riktig resultat og logg-ID.
 23. Prøv uferdig intervalltid `0.` og rett til `0.5` i vanlig logging. Lagret faktisk tid skal bli 30 sekunder. Last også om med kladden på dagens standardvalgte intervalløkt: teksten skal være riktig allerede når loggsiden åpnes. Gjenta på engelsk og kontroller at kladdteksten er uendret.
 
+### Rapportert manuell akseptanse – 2026-12-10
+
+Resultatene nedenfor er brukerens bekreftelser ved testing på fysisk iPhone. Test 12A–12H ble utført på `52dd675` (PWA `live-20261209-3`); 13A–13B på `570b5a0` (PWA `live-20261210-1`).
+
+| Test | Kontroll | Bestått |
+| --- | --- | ---: |
+| 12A | Inntasting 75 kg / 5 repetisjoner, feltbytte, første trykk og historikk | 5/5 |
+| 12B | Fokusert verdi, bakgrunnspause, omlasting og manuell gjenopptakelse | 7/7 |
+| 12C | Uferdig tekst, validering, gjenoppretting og korrigering | 6/6 |
+| 12D | Returtimer og faseovergang uten automatisk gjennomføring | 6/6 |
+| 12E | Pågående/fullført historikk, samme ID og ingen duplikater | 7/7 |
+| 12F | Norsk/engelsk, bevarte navn og feltverdier | 7/7 |
+| 12G | Installert iOS-PWA, offline, gjenåpning og lagring | 9/9 |
+| 12H | Eksisterende funksjoner, data, mobilvisning og skjermlås | 16/16 |
+| 13A | Normal timer, pause ved appbytte/skjermlås, ingen automatisk omstart og manuell fortsettelse | 5/5 |
+| 13B | Uferdig Live-verdi, retur til vanlig logging, omlasting, blokkert ugyldig lagring og korrigert historikk | 7/7 |
+| **Totalt** | | **75/75** |
+
+M13-010: Feil med blokkert localStorage er fremprovosert i de automatiserte Node- og Chromium-testene, ikke særskilt på fysisk iPhone. M13-011: Målrettet fysisk etterkontroll bestått. Utvidede feilsimulerings-, import/eksport-, intervallformat- og språkvarianter er dokumentert i de automatiserte testene; sjekklisten ovenfor innebærer ikke at hver slik variant er kjørt fysisk på nytt.
+
+Avsluttende teknisk vurdering: Ingen identifiserte kritiske funn gjenstår; M13-001–M13-011 er håndtert. Kandidaten anbefales for PR. Risiko ved tvungen OS-avslutning mens lagring er blokkert er fortsatt dokumentert over.
+
 ## Release gate
 
 - [x] Full Node-testpakke for stabiliseringsrunde 2: 1137/1137 bestod, inkludert alle 1103 opprinnelige og 34 nye tester (2026-12-09).
@@ -189,8 +211,10 @@ Skript som bestod:
 - [x] Full Node-testpakke for avsluttende stabilisering: 1155/1155 bestod, inkludert alle 1137 fra forrige runde og 18 nye regresjonstester (2026-12-10).
 - [x] Alle 19 Chromium-skript for avsluttende stabilisering bestod etter siste retting (2026-12-10).
 - [x] Brukeren rapporterer 63/63 manuelle kontrollpunkter bestått på fysisk iPhone før M13-010/M13-011.
-- [ ] Målrettet fysisk iPhone-etterkontroll av M13-010/M13-011, inkludert bakgrunn, lagringsfeil og retur med uferdig tekst.
-- [ ] Kodegjennomgang og kritiske funn lukket.
-- [ ] Brukergodkjent PR, merge og publisering, i separate eksplisitte trinn.
+- [x] Målrettet fysisk iPhone-etterkontroll av M13-010/M13-011: 12/12 bestod; totalt 75/75 manuelle kontrollpunkter. Blokkert localStorage er testet automatisk, ikke fremprovosert fysisk.
+- [x] Avsluttende kodegjennomgang: ingen identifiserte kritiske funn gjenstår.
+- [x] Brukeren godkjente opprettelse av PR og oppdatering av testdokumentasjonen (2026-12-10).
+- [ ] Brukergodkjent merge til `main`.
+- [ ] Brukergodkjent publisering og sluttkontroll.
 
 **Ingen commit, push, PR, merge eller publisering uten ny eksplisitt godkjenning.**
