@@ -114,3 +114,104 @@ Begrensninger: Nettlesertestene bruker Chromium og simulerte klokke-/synlighetsh
 - Same-ID partial HYROX reopening and re-saving verified, preserving measured and transition time.
 - Codex Cloud authentication returned 401; local Codex failed to initialize (read-only filesystem). This QA is a direct review, not an independent Codex review. Chromium remains unavailable.
 - Updated full Node suite: 1224/1224 passed (94/94 Live tests, 20 new M15 regression cases total). Python syntax and git diff --check passed. Browser scenarios also cover mixed time/distance background catch-up, but browser execution is still pending.
+
+## Endelig manuell akseptansetest – 2026-12-10
+
+Testet kode: `3ef45915f6b17bb35e1bba486544a6c269cff190` på `feature/live-workout-v2-m15`; PWA `live-v2-20261210-3`.
+Alex har bekreftet alle punktene nedenfor bestått i den samlede manuelle testserien, inkludert fysisk iPhone i Safari og installert PWA, PC og offline. Listen dokumenterer de faktiske 60 rapporterte kontrollpunktene; tidligere sjekklister ovenfor er historiske testplaner. Automatisert QA: 1229/1229 Node, 20/20 nettleserskript, fem feil rettet.
+
+| Test | Bestått | Resultat |
+| --- | ---: | --- |
+| 15A – Styrketrening | 7/7 | Bestått |
+| 15B – HYROX Live Workout | 7/7 | Bestått |
+| 15C – Stasjonstid, overgangstid og rundehvile | 7/7 | Bestått |
+| 15D – Tids- og distansebaserte intervaller | 8/8 | Bestått |
+| 15E – Bakgrunnstid på fysisk iPhone | 9/9 | Bestått |
+| 15F – Lagring og dataintegritet | 9/9 | Bestått |
+| 15G – Avsluttende regresjonstest | 13/13 | Bestått |
+| **Samlet** | **60/60** | **Bestått** |
+
+### 15A – Styrketrening (7/7)
+
+- [x] Start Live fra en styrkeøkt.
+- [x] Start timeren og la den gå i minst 10 sekunder.
+- [x] Pause og fortsett fungerer.
+- [x] Bekreft et sett og kontroller at hviletimeren starter.
+- [x] Hopp over hvilen og kontroller at neste sett vises.
+- [x] Bytt app på iPhone og kontroller at styrketimeren pauses.
+- [x] Avslutt testøkten uten å lagre i historikken.
+
+### 15B – HYROX Live Workout (7/7)
+
+- [x] Start Live er tilgjengelig på HYROX-økten.
+- [x] Riktig øvelse og rundenummer vises.
+- [x] Planlagt distanse, repetisjoner og belastning vises korrekt.
+- [x] Neste øvelse vises mens du er på løpedelen.
+- [x] Timeren starter og teller oppover.
+- [x] Faktiske treningsverdier kan registreres og redigeres.
+- [x] Ingen øvelser markeres automatisk som gjennomført.
+
+### 15C – Stasjonstid, overgangstid og rundehvile (7/7)
+
+- [x] Stasjonstiden registreres korrekt ved bekreftelse.
+- [x] Overgangstimeren starter automatisk.
+- [x] Neste stasjon og treningsmål vises under overgangen.
+- [x] Neste stasjon starter først ved manuelt knappetrykk.
+- [x] Stasjonstimeren starter fra null.
+- [x] Planlagt rundehvile teller ned korrekt.
+- [x] Rundetid og samlet økttid stemmer, inkludert overgangstid.
+
+### 15D – Tids- og distansebaserte intervaller (8/8)
+
+- [x] Blandede tids- og distansebaserte intervaller kan startes.
+- [x] Oppvarmingen teller ned og går automatisk videre.
+- [x] Distanseintervallet teller tiden oppover.
+- [x] Neste del vises med riktig treningsmål.
+- [x] Distanseintervallet avsluttes ikke automatisk.
+- [x] Faktisk distanse og tid kan registreres og bekreftes.
+- [x] Hvilen teller ned og går automatisk videre.
+- [x] Ingen resultater bekreftes automatisk av timeren.
+
+### 15E – Bakgrunnstid på fysisk iPhone (9/9)
+
+- [x] Bytt app i 15 sekunder. Timeren inkluderer tiden.
+- [x] Lås skjermen i 30 sekunder. Timeren inkluderer tiden.
+- [x] Tidsbaserte intervaller går videre til riktig del.
+- [x] Distanseintervallet venter på manuell bekreftelse.
+- [x] Lås skjermen under løping. Stasjonstiden fortsetter.
+- [x] Lås skjermen under overgang. Overgangstiden fortsetter.
+- [x] Lås skjermen under rundehvile. Overskytende tid tilhører overgangen.
+- [x] Manuell pause før skjermlås fungerer. Ingen ekstra tid registreres.
+- [x] Ingen resultater bekreftes automatisk.
+
+### 15F – Lagring og dataintegritet (9/9)
+
+- [x] Oppdater nettsiden midt i økten.
+- [x] Riktig øvelse, fremdrift og registrerte verdier gjenopprettes.
+- [x] Økttiden gjenopprettes uten dobbelttelling.
+- [x] Lagre økten som pågående.
+- [x] Åpne den pågående økten og fortsett der du slapp.
+- [x] Fullfør økten med minst én hoppet over stasjon.
+- [x] Faktiske resultater vises korrekt i historikken.
+- [x] Ingen dupliserte økter opprettes.
+- [x] Bekreftede treningsresultater vises korrekt i Analytics.
+
+### 15G – Avsluttende regresjonstest (13/13)
+
+- [x] Oversikt og ukeplan fungerer.
+- [x] Øktbyggeren og øvelsesbiblioteket fungerer.
+- [x] Vanlig treningslogging fungerer.
+- [x] Tidligere treningshistorikk er bevart.
+- [x] Performance Analytics fungerer.
+- [x] Fuel og kostholdslogging fungerer.
+- [x] Live Workout vises korrekt på iPhone.
+- [x] Live Workout vises korrekt på PC.
+- [x] Engelsk og norsk språk fungerer.
+- [x] Live Workout fungerer fra installert PWA på iPhone.
+- [x] Bakgrunnstid fungerer også i installert PWA.
+- [x] En pågående økt kan gjenåpnes uten internett.
+- [x] Appen kan gå tilbake på nett uten tap av treningsdata.
+
+### Publiseringsvurdering
+
+Anbefalt for PR og separat mergegodkjenning. Bakgrunnstid er verifisert av bruker, men PWA kan fortsatt ikke garantere lyd eller kontinuerlig JavaScript under låst skjerm. Pålitelig native timer/varsling er fortsatt et krav før kommersiell lansering. Ingen ny appkode eller PWA-versjon endres i dokumentasjonscommiten. Bruker har godkjent PR, ikke merge eller publisering.
