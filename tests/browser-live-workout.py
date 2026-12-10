@@ -129,6 +129,106 @@ def stabilization_regressions(browser,url,width,height):
     assert not errors,errors;context.close()
     print(f'PASS M13-005–009 {width}x{height}: real focus/first click, exact 75/5, lifecycle/offline/raw reload, failed-save retry, same-ID partial/complete, previous clock, NB/EN and escaped own text',flush=True)
 
+def final_stabilization_regressions(browser,url,width,height):
+    def fresh():
+        context=browser.new_context(viewport={'width':width,'height':height},is_mobile=width<760,has_touch=width<760)
+        page=context.new_page();errors=[];messages=[]
+        page.on('pageerror',lambda error:errors.append(str(error)))
+        def answer(dialog):messages.append(dialog.message);dialog.accept()
+        page.on('dialog',answer);page.goto(url);page.wait_for_function('!!window.HybridLive')
+        return context,page,page.locator('#liveWorkoutDialog'),errors,messages
+    def block(page):
+        page.evaluate('()=>{window.m13FinalOriginalSet=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===DRAFT_KEY)throw new DOMException("Blocked","QuotaExceededError");return m13FinalOriginalSet.call(this,k,v)}}')
+    def unblock(page):page.evaluate('()=>{Storage.prototype.setItem=window.m13FinalOriginalSet}')
+    # M13-010: memory pause survives quota errors and storage recovery. No catch-up.
+    context,page,dialog,errors,messages=fresh()
+    page.evaluate('data.workouts.find(w=>w.id==="interval").exercises=[2,30].map((seconds,i)=>makeIntervalPart(i?"Pause":"Intervall",{basis:"time",seconds,meters:null,speedKmh:12,speedUnit:"km/t",distanceUnit:"km",timeUnit:"sec"}));quickLog("interval","2026-12-09");HybridLive.openFromLog()')
+    dialog.locator('[data-live-action="pause"]').click();old=page.evaluate('localStorage.getItem(DRAFT_KEY)');block(page)
+    dialog.locator('[data-live-field="value"]').fill('13.5')
+    page.evaluate('Object.defineProperty(document,"visibilityState",{configurable:true,get:()=>"hidden"});document.dispatchEvent(new Event("visibilitychange"))')
+    paused=page.evaluate('structuredClone(logState.liveWorkout)')
+    assert paused['status']=='paused' and paused['clockAt'] is None
+    assert 'Pauset' in dialog.locator('.live-header p').text_content()
+    assert 'pauset i minnet' in dialog.locator('.live-error').text_content()
+    assert page.evaluate('localStorage.getItem(DRAFT_KEY)')==old
+    page.wait_for_timeout(2200);unblock(page);page.wait_for_timeout(1000)
+    assert page.evaluate('logState.liveWorkout.elapsedMs')==paused['elapsedMs']
+    assert page.evaluate('logState.liveWorkout.entryIndex')==0
+    assert page.evaluate('logState.liveWorkout.status')=='paused'
+    page.evaluate('Object.defineProperty(document,"visibilityState",{configurable:true,get:()=>"visible"});document.dispatchEvent(new Event("visibilitychange"))')
+    assert page.evaluate('logState.liveWorkout.status')=='paused'
+    assert page.evaluate('JSON.parse(localStorage.getItem(DRAFT_KEY))[logKey].state.liveWorkout.status')=='paused'
+    assert page.evaluate('logState.items[0].entries[0].value')=='13.5'
+    page.wait_for_timeout(500);assert page.evaluate('logState.liveWorkout.elapsedMs')==paused['elapsedMs']
+    dialog.locator('[data-live-action="pause"]').click()
+    page.wait_for_function('logState.liveWorkout.entryIndex===1',timeout=5000)
+    assert page.evaluate('countLog().done')==0
+    assert not errors,errors;context.close()
+    # M13-011: unfinished text is editable in the ordinary logger, not a result.
+    context,page,dialog,errors,messages=fresh()
+    page.wait_for_function('navigator.serviceWorker.controller&&document.getElementById("pwaStatus").textContent.includes("Offline-filer klare")')
+    context.set_offline(True)
+    page.evaluate('quickLog("upper","2026-12-09");HybridLive.openFromLog()')
+    dialog.locator('[data-live-field="value"]').fill('75');dialog.locator('[data-live-field="value"]').fill('-')
+    dialog.get_by_role('button',name='Tilbake til vanlig logging',exact=True).click()
+    assert not dialog.is_visible()
+    raw=page.locator('#l4-0-0-value');assert raw.input_value()=='-' and raw.get_attribute('type')=='text'
+    assert page.locator('#logLivePending').is_visible()
+    assert page.evaluate('logState.items[0].entries[0].value')=='75'
+    page.locator('#savePartialButton').click();assert page.evaluate('data.logs.length')==0
+    assert 'Rett uferdige Live-felt' in messages[-1]
+    page.locator('#logNotes').fill('Bevar denne teksten');page.locator('#l4-0-0-qty').fill('5')
+    assert raw.input_value()=='-' and page.evaluate('logState.liveWorkout.inputs.value')=='-'
+    handle=raw.element_handle();raw.fill('88.');assert handle.evaluate('(e)=>e.isConnected&&e===document.activeElement')
+    assert page.evaluate('logState.items[0].entries[0].value')=='75'
+    page.reload();page.wait_for_function('!!window.HybridLive');page.evaluate('quickLog("upper","2026-12-09")')
+    assert not page.locator('#liveWorkoutDialog').is_visible()
+    assert page.locator('#l4-0-0-value').input_value()=='88.'
+    key=page.evaluate('logKey')
+    page.evaluate('nav("settings")')
+    with page.expect_download() as downloaded:page.get_by_role('button',name='↓ Eksporter alle data (.json)',exact=True).click()
+    payload=Path(downloaded.value.path()).read_bytes();backup=json.loads(payload)
+    assert backup['version']==1 and backup['draftsV4'][key]['state']['liveWorkout']['inputs']['value']=='88.'
+    page.locator('#importFile').set_input_files({'name':'unfinished-live.json','mimeType':'application/json','buffer':payload})
+    page.wait_for_function('!importBusy&&document.getElementById("toast").textContent==="Data importert"')
+    page.evaluate('quickLog("upper","2026-12-09")')
+    assert page.locator('#l4-0-0-value').input_value()=='88.'
+    assert page.evaluate('data.logs.length')==0
+    page.locator('#l4-0-0-value').fill('82.5')
+    assert page.evaluate('logState.liveWorkout.inputs===undefined')
+    assert not page.locator('#logLivePending').is_visible()
+    page.locator('#logExercises .log-entry').first.locator('.mark').click();page.locator('#savePartialButton').click()
+    saved=page.evaluate('structuredClone(data.logs[0])')
+    assert saved['exercises'][0]['sets'][0]['value']==82.5 and saved['exercises'][0]['sets'][0]['qty']==5
+    assert saved['notes']=='Bevar denne teksten'
+    assert not page.evaluate('document.documentElement.scrollWidth>innerWidth') and not errors,errors
+    context.close()
+    # Pending interval time keeps decimal-minute semantics, including initial
+    # bootstrap after reload before any manual logger redraw.
+    context,page,dialog,errors,messages=fresh()
+    page.evaluate('data.workouts.find(w=>w.id==="interval").exercises=[30,30].map((seconds,i)=>makeIntervalPart(i?"Pause":"Intervall",{basis:"time",seconds,meters:null,speedKmh:12,speedUnit:"km/t",distanceUnit:"km",timeUnit:"sec"}));persist();quickLog("interval",iso(new Date()));HybridLive.openFromLog()')
+    dialog.locator('[data-live-field="qty"]').fill('0.')
+    dialog.get_by_role('button',name='Tilbake til vanlig logging',exact=True).click()
+    assert page.locator('#l4-0-0-qty').input_value()=='0.'
+    assert page.locator('label[for="l4-0-0-qty"]').text_content()=='Tid i minutter'
+    page.reload();page.wait_for_function('!!window.HybridLive')
+    assert page.locator('#logType').input_value()=='interval'
+    assert page.locator('#logDate').input_value()==page.evaluate('iso(new Date())')
+    assert page.locator('#l4-0-0-qty').input_value()=='0.'
+    assert page.locator('#logLivePending').evaluate('(e)=>!e.hidden')
+    page.evaluate('nav("log")')
+    assert page.locator('#logLivePending').is_visible()
+    assert page.locator('label[for="l4-0-0-qty"]').text_content()=='Tid i minutter'
+    page.evaluate('setLanguage("en")')
+    assert page.locator('#l4-0-0-qty').input_value()=='0.'
+    assert page.locator('label[for="l4-0-0-qty"]').text_content()=='Time in minutes'
+    assert 'Unfinished Live draft' in page.locator('#logLivePending').text_content()
+    page.locator('#l4-0-0-qty').fill('0.5')
+    page.locator('#logExercises .log-entry').first.locator('.mark').click();page.locator('#savePartialButton').click()
+    assert page.evaluate('data.logs[0].exercises[0].sets[0].actual.seconds')==30
+    assert not errors,errors;context.close()
+    print(f'PASS M13-010–011 {width}x{height}: blocked-storage memory pause/recovery/manual resume; ordinary raw correction, no invalid history, offline reload, JSON round-trip and decimal-minute units',flush=True)
+
 def main():
     server=ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=str(ROOT.parent)))
     Thread(target=server.serve_forever,daemon=True).start()
@@ -212,6 +312,7 @@ def main():
                 print(f'PASS M13 browser {width}x{height}: strength/live draft/reload/partial log/interval safety; {len(errors)} JS errors',flush=True)
                 context.close()
                 stabilization_regressions(browser,f'http://127.0.0.1:{server.server_port}/Hybrid-Performance-Hub/',width,height)
+                final_stabilization_regressions(browser,f'http://127.0.0.1:{server.server_port}/Hybrid-Performance-Hub/',width,height)
             browser.close()
     finally:server.shutdown()
 

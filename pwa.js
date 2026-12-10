@@ -1,6 +1,6 @@
 'use strict';
 (() => {
- const RELEASE = 'live-20261209-3';
+ const RELEASE = 'live-20261210-1';
  const RETURN_KEY='hybrid_pwa_update_return',HELP_KEY='hybrid_pwa_transfer_help_seen';
  const formSelectors={nutrition:'#fuelLegacy input,#fuelLegacy textarea',settings:'[id^="setting"]',pro:'#proGoals input'};
  const baselines=new WeakMap();

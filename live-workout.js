@@ -118,8 +118,17 @@
     render(true);
     return saved;
   }
+  function pauseInMemory(reason) {
+    const state=activeState();if(!state||state.status!=='active')return true;
+    // Lifecycle safety must not be rolled back by a failed storage write.
+    syncClock(state);state.clockAt=null;state.status='paused';state.updatedAt=stamp();
+    const saved=logDraftPersist();
+    if(saved){lastCheckpoint=stamp();alertText=reason||'';}
+    else alertText=text('Timeren er pauset i minnet, men kladden kunne ikke lagres. Behold appen åpen. Fortsett bare manuelt.');
+    render(true);return !!saved;
+  }
   function resume() {
-    if(!isActive())return;
+    if(!isActive()||document.visibilityState==='hidden')return;
     if(commit(function(l){if(l.status==='review')return;l.clockAt=stamp();l.status='active';}))lastTickAt=stamp();
     opened.add(logKey);
     render(true);
@@ -217,10 +226,64 @@
       delete pending[field];if(Object.keys(pending).length===1)delete state.inputs;
     }
   }
+  function manualPosition(entry,field) {
+    const state=activeState();if(!state||dialog?.open)return null;
+    const p=flatten()[state.entryIndex];
+    return p?.entry===entry&&['value','qty'].includes(field)?p:null;
+  }
+  function readManualInput(entry,field,element) {
+    const p=manualPosition(entry,field),state=activeState();if(!p)return null;
+    const pending=state.inputs,marked=element.dataset?.liveRawField===field;
+    if(!marked&&(!pending||pending.entryIndex!==state.entryIndex||!Object.hasOwn(pending,field)))return null;
+    if(!marked){
+      // A logger redraw of the last valid value is not a user's correction.
+      const n=vnum(entry[field]),format=element.dataset?.format;
+      const shown=entry.inputText?.[field]??(n===null?'':['duration','pace'].includes(format)?clockText(n*60):format==='meters'?String(cleanNumber(n*1000)):String(entry[field]));
+      if(element.value===shown)return {value:entry[field]};
+    }
+    const raw=element.value;
+    try{
+      if(raw.length>32)throw Error(text('Feltet er for langt. Behold appen åpen og forkort verdien.'));
+      writeEntry(p,field,normalizeEntry(p,field,raw));
+      if(state.inputs){delete state.inputs[field];if(Object.keys(state.inputs).length===1)delete state.inputs;}
+    }catch(error){
+      // Preserve unfinished text separately; never turn '88.' into result 88.
+      if(raw.length<=32){state.inputs??={entryIndex:state.entryIndex};state.inputs[field]=raw;}
+    }
+    return {value:entry[field]};
+  }
+  function syncManualFields() {
+    const host=document.getElementById('logLivePending'),state=activeState();
+    const pending=!dialog?.open&&state?.inputs,position=pending?flatten()[pending.entryIndex]:null;
+    if(host){
+      host.hidden=!position;
+      if(position){
+        let note=text('Uferdig Live-kladd: Rett eller tøm feltet før du lagrer. Kladdteksten er ikke et registrert resultat.');
+        if(Object.hasOwn(pending,'restSeconds'))note+=' '+message('Uferdig hviletid: {value}. Endre hviletiden i Live.',{value:pending.restSeconds});
+        if(host.textContent!==note)host.textContent=note;
+      }
+    }
+    if(!position)return;
+    for(const field of ['value','qty']){
+      if(!Object.hasOwn(pending,field))continue;
+      const element=document.getElementById('l4-'+position.i+'-'+position.j+'-'+field);if(!element)continue;
+      if(element.type!=='text')element.type='text';element.maxLength=32;
+      const mode=field==='qty'&&position.item.kind==='weight'?'numeric':'decimal';
+      if(element.getAttribute?.('inputmode')!==mode)element.setAttribute?.('inputmode',mode);
+      element.dataset??={};element.dataset.liveRawField=field;
+      if(element.value!==pending[field])element.value=pending[field];
+      const label=element.closest?.('.field')?.querySelector('label');
+      if(label&&position.item.intervalPlan){
+        if(field==='qty')label.textContent=text('Tid i minutter');
+        else if(position.item.intervalPlan.basis==='distance')label.textContent=text('Faktisk distanse (km)');
+        else if(position.item.unit==='min/km')label.textContent=text('Faktisk tempo (desimalminutter/km)');
+      }
+    }
+  }
   function suspend(reason) {
     // Visibility/pagehide do not necessarily blur an iPhone input first.
     const fieldsSaved=captureInputs(currentInputs());
-    const paused=pause(reason);return fieldsSaved&&paused;
+    const paused=pauseInMemory(reason);return fieldsSaved&&paused;
   }
   function mark(kind) {
     const s=activeState(),list=flatten(),p=list[s?.entryIndex||0];
@@ -290,7 +353,7 @@
     if(document.visibilityState==='hidden'){suspend(text('Økten ble pauset da appen gikk i bakgrunnen.'));return;}
     const gap=now-(lastTickAt??now);
     const delta=now-(s.clockAt||now);
-    if(gap<0||gap>MAX_IDLE_MS||delta<0){pause('Timeren ble pauset etter et opphold. Kontroller økten og fortsett manuelt.');return;}
+    if(gap<0||gap>MAX_IDLE_MS||delta<0){suspend(text('Timeren ble pauset etter et opphold. Kontroller økten og fortsett manuelt.'));return;}
     lastTickAt=now;
     const full=flatten(),current=full[s.entryIndex];
     if(!current){pause();return;}
@@ -375,7 +438,7 @@
   }
   function close() {
     if(!dialog?.open)return;
-    if(!preserveFocusedEdit()||!pause())return;
+    if(!captureInputs(currentInputs())||!pause())return;
     if(dialog?.open)dialog.close();
     // The normal logger captures its DOM on the next edit or save. Refresh it
     // from the persisted Live results before returning to that view.
@@ -507,11 +570,16 @@
       if(selection)replacement?.setSelectionRange?.(...selection);
     }
   }
-  document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')suspend(text('Live-økten ble pauset i bakgrunnen.'));else render(true);});
+  document.addEventListener('visibilitychange',function(){
+    if(document.visibilityState==='hidden'||activeState()?.status==='active')suspend(text('Live-økten ble pauset i bakgrunnen.'));
+    else{if(dialog?.open)captureInputs(currentInputs());render(true);}
+  });
   window.addEventListener('pagehide',function(){suspend();});
   window.addEventListener('beforeunload',function(event){if(dialog?.open&&!suspend()){event.preventDefault();event.returnValue='';}});
   window.addEventListener('hybrid:languagechange',function(){if(dialog?.open){captureInputs(currentInputs());render(true);}});
   window.HybridLive={openFromLog:openFromLog,openFromToday:openFromToday,openFromPlan:openFromPlan,
-    isActive:isActive,hasPendingInputs:()=>!!inputError(),resolveManualInput:resolveManualInput,validateBackup:validateBackup,formatMs:formatMs,validLive:validLive,
+    isActive:isActive,hasPendingInputs:()=>!!inputError(),resolveManualInput:resolveManualInput,readManualInput:readManualInput,syncManualFields:syncManualFields,validateBackup:validateBackup,formatMs:formatMs,validLive:validLive,
     close:close};
+  // The core logger renders before this deferred module loads on a fresh page.
+  syncManualFields();
 })();

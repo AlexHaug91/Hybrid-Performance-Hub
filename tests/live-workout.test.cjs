@@ -11,7 +11,7 @@ const html=readFileSync(join(__dirname,'..','index.html'),'utf8');
 const core=html.match(/<script>([\s\S]*)<\/script>/)[1].replace(/init\(\);\s*$/,'');
 const live=readFileSync(join(__dirname,'..','live-workout.js'),'utf8');
 
-function harness(saved=new Map()){
+function harness(saved=new Map(),bootstrap=false){
   let counter=0,now=Date.parse('2026-12-09T12:00:00Z'),interval=()=>{};
   const alerts=[],fields=new Map(),eventListeners=new Map(),blocked=new Set();
   const field=id=>({id,value:'',innerHTML:'',textContent:'',disabled:false,style:{setProperty(){}},
@@ -38,11 +38,12 @@ function harness(saved=new Map()){
     setInterval(fn){interval=fn;return 1},clearInterval(){interval=()=>{}},requestAnimationFrame:fn=>fn(),
     alert:message=>alerts.push(message),confirm:()=>true,recordToast(){},console});
   vm.runInContext(core,context);
-  vm.runInContext(live,context);
   const run=code=>vm.runInContext(code,context);
-  run("nav=()=>{};toast=recordToast;renderAll=()=>{};renderLogUI=()=>{for(const [id,key] of [['logRpe','rpe'],['logDuration','duration'],['logNotes','notes']])document.getElementById(id).value=logState[key];logState.items.forEach((it,i)=>it.entries.forEach((entry,j)=>{for(const k of ['value','qty'])document.getElementById('l4-'+i+'-'+j+'-'+k).value=entry[k]}))}");
+  run("nav=()=>{};toast=recordToast;renderAll=()=>{};renderLogUI=()=>{for(const [id,key] of [['logRpe','rpe'],['logDuration','duration'],['logNotes','notes']])document.getElementById(id).value=logState[key];logState.items.forEach((it,i)=>it.entries.forEach((entry,j)=>{for(const k of ['value','qty'])document.getElementById('l4-'+i+'-'+j+'-'+k).value=entry[k]}));window.HybridLive?.syncManualFields()}");
   const snapshot=code=>JSON.parse(run('JSON.stringify('+code+')'));
   const load=(id='upper')=>{run("document.getElementById('logDate').value='2026-12-09';document.getElementById('logType').value="+JSON.stringify(id)+";renderLogFields()")};
+  if(bootstrap)load('interval');
+  vm.runInContext(live,context);
   const action=(name,index=run('logState.liveWorkout.entryIndex'))=>dialog.listeners.click({target:{closest:()=>({dataset:{liveAction:name,liveIndex:String(index)}})}});
   return {run,snapshot,load,action,alerts,saved,blocked,context,
     get dialog(){return dialog},get body(){return body},
@@ -338,7 +339,7 @@ for(const raw of ['-','-5','88.','not a number','<img src=x onerror=alert(1)>'])
  assert.equal(h.snapshot('logState.items[0].entries[0].value'),'75');assert.equal(h.snapshot('logState.liveWorkout.inputs.value'),raw);assert.equal(h.snapshot('window.HybridLive.hasPendingInputs()'),true);
  assert.equal(h.snapshot('validateBackup({...data,draftsV4:logDrafts}).version'),1);
  const reload=harness(new Map(h.saved));reload.load();reload.open();assert.equal(reload.snapshot('logState.liveWorkout.inputs.value'),raw);assert.ok(!reload.body.innerHTML.includes('<img src=x'));
- reload.action('done');assert.equal(reload.snapshot('countLog().done'),0);reload.action('close');assert.equal(reload.dialog.open,true);
+ reload.action('done');assert.equal(reload.snapshot('countLog().done'),0);reload.action('close');assert.equal(reload.dialog.open,false);assert.equal(reload.snapshot('logState.liveWorkout.inputs.value'),raw);assert.equal(reload.run('document.getElementById("l4-0-0-value").value'),raw);reload.open();
  liveInput(reload,'value','80,5');assert.equal(reload.run('logState.liveWorkout.inputs'),undefined);reload.action('done');assert.equal(reload.snapshot('logState.items[0].entries[0].value'),'80.5');
 });
 test('M13-006: a failed input write keeps new values in memory, blocks completion and retries safely',()=>{
@@ -392,4 +393,57 @@ test('M13-006: legacy Live JSON without raw-input fields still imports and resum
 test('M13-006: background pause updates visible status and controls while the result field remains focused',()=>{
  const h=harness();h.load();h.open();h.action('pause');focusLive(h,'value','88.5');h.visibility(true);
  assert.equal(h.snapshot('logState.liveWorkout.status'),'paused');assert.match(h.body.innerHTML,/Live styrke · Pauset/);assert.match(h.body.innerHTML,/Start \/ fortsett/);assert.match(h.body.innerHTML,/value="88.5"/);
+});
+
+for(const event of ['background','pagehide','beforeunload'])test('M13-010: '+event+' pauses in memory despite blocked storage and never resumes on recovery',()=>{
+ const h=harness();h.load();h.open();h.action('pause');h.advance(6000);h.blocked.add(DRAFTS);focusLive(h,'value','88.5');const stored=h.saved.get(DRAFTS);
+ if(event==='background')h.visibility(true);if(event==='pagehide')h.pagehide();let prevented=false;if(event==='beforeunload')h.unload({preventDefault(){prevented=true},returnValue:null});
+ assert.equal(h.snapshot('logState.liveWorkout.status'),'paused');assert.equal(h.run('logState.liveWorkout.clockAt'),null);assert.equal(h.snapshot('logState.items[0].entries[0].value'),'88.5');assert.equal(h.saved.get(DRAFTS),stored);assert.equal(h.run('logSaveStates.get(logKey).memoryOnly'),true);if(event==='beforeunload')assert.equal(prevented,true);
+ const elapsed=h.snapshot('logState.liveWorkout.elapsedMs'),phase=h.snapshot('logState.liveWorkout.phaseElapsedMs');h.advance(10000);h.blocked.clear();h.advance(8000);
+ assert.equal(h.snapshot('logState.liveWorkout.status'),'paused');assert.equal(h.snapshot('logState.liveWorkout.elapsedMs'),elapsed);assert.equal(h.snapshot('logState.liveWorkout.phaseElapsedMs'),phase);assert.equal(h.snapshot('countLog().done'),0);
+ h.visibility(false);assert.equal(h.snapshot('logState.liveWorkout.status'),'paused');assert.equal(JSON.parse(h.saved.get(DRAFTS))[h.run('logKey')].state.liveWorkout.status,'paused');h.advance(5000);assert.equal(h.snapshot('logState.liveWorkout.elapsedMs'),elapsed);
+ h.action('pause');assert.equal(h.snapshot('logState.liveWorkout.status'),'active');h.advance(1000);h.action('pause');assert.equal(h.snapshot('logState.liveWorkout.elapsedMs'),elapsed+1000);
+});
+for(const mode of ['interval','rest'])test('M13-010: blocked background pause freezes '+mode+' without auto phase completion',()=>{
+ const h=harness();if(mode==='interval'){timedPair(h);h.run('logState.items.forEach(it=>it.intervalPlan.seconds=2)')}else{h.load();h.open();h.run('logState.liveWorkout.restSeconds=2')}
+ h.action('pause');if(mode==='rest')h.action('done');h.advance(1000);h.blocked.add(DRAFTS);h.visibility(true);
+ const state=h.snapshot('logState.liveWorkout'),done=h.snapshot('countLog().done');assert.equal(state.status,'paused');h.advance(15000);h.blocked.clear();h.visibility(false);h.advance(8000);
+ const after=h.snapshot('logState.liveWorkout');for(const key of ['entryIndex','elapsedMs','phaseElapsedMs','restElapsedMs','rest','status','clockAt'])assert.equal(after[key],state[key],key);assert.equal(h.snapshot('countLog().done'),done);
+ h.action('pause');h.advance(1250);if(mode==='interval')assert.equal(h.snapshot('logState.liveWorkout.entryIndex'),1);else assert.equal(h.snapshot('logState.liveWorkout.rest'),false);assert.equal(h.snapshot('countLog().done'),done);
+});
+test('M13-010: a missed background event still pauses on a ticker interruption while storage is blocked',()=>{
+ const h=harness();h.load();h.open();h.action('pause');h.advance(4000);h.blocked.add(DRAFTS);h.gap(10000);assert.equal(h.snapshot('logState.liveWorkout.status'),'paused');const elapsed=h.snapshot('logState.liveWorkout.elapsedMs');h.blocked.clear();h.advance(15000);assert.equal(h.snapshot('logState.liveWorkout.status'),'paused');assert.equal(h.snapshot('logState.liveWorkout.elapsedMs'),elapsed);
+});
+test('M13-010: a queued resume action cannot start the timer while the document is hidden',()=>{
+ const h=harness();h.load();h.open();h.action('pause');h.visibility(true);h.action('pause');assert.equal(h.snapshot('logState.liveWorkout.status'),'paused');assert.equal(h.run('logState.liveWorkout.clockAt'),null);h.visibility(false);h.action('pause');assert.equal(h.snapshot('logState.liveWorkout.status'),'active');
+});
+for(const raw of ['-','88.','<img src=x onerror=alert(1)>'])test('M13-011: return to ordinary logging keeps raw '+raw+' separate from results until corrected',()=>{
+ const h=harness();h.load();h.open();liveInput(h,'value','75');liveInput(h,'value',raw);h.action('close');assert.equal(h.dialog.open,false);
+ assert.equal(h.run('document.getElementById("l4-0-0-value").value'),raw);assert.equal(h.run('document.getElementById("l4-0-0-value").type'),'text');assert.equal(h.snapshot('logState.items[0].entries[0].value'),'75');assert.equal(h.snapshot('logState.liveWorkout.inputs.value'),raw);
+ h.run('document.getElementById("logNotes").value="Notes must not discard unfinished input";captureLogState()');assert.equal(h.snapshot('logState.liveWorkout.inputs.value'),raw);assert.equal(h.snapshot('logState.items[0].entries[0].value'),'75');assert.equal(h.run('validateBackup({...data,draftsV4:logDrafts}).version'),1);
+ for(const status of ['partial','complete']){h.context.status=status;h.run('saveLog(status)');assert.equal(h.snapshot('data.logs.length'),0);assert.match(h.alerts.at(-1),/Rett uferdige Live-felt/)}
+ h.run('document.getElementById("l4-0-0-value").value="80.5";captureLogState()');assert.equal(h.run('logState.liveWorkout.inputs'),undefined);assert.equal(h.snapshot('logState.items[0].entries[0].value'),'80.5');h.run('toggleLogEntry(0,0,"done");saveLog("partial")');assert.equal(h.snapshot('data.logs[0].exercises[0].sets[0].value'),80.5);
+});
+test('M13-011: ordinary raw editing must not silently reinterpret 88. as valid result 88',()=>{
+ const h=harness();h.load();h.open();liveInput(h,'value','75');liveInput(h,'value','-');h.action('close');h.run('document.getElementById("l4-0-0-value").value="88.";captureLogState()');assert.equal(h.snapshot('logState.liveWorkout.inputs.value'),'88.');assert.equal(h.snapshot('logState.items[0].entries[0].value'),'75');h.run('saveLog("partial")');assert.equal(h.snapshot('data.logs.length'),0);
+});
+test('M13-011: clearing unfinished text is explicit and preserves an unknown result rather than creating zero',()=>{
+ const h=harness();h.load();h.open();liveInput(h,'value','-');h.action('close');h.run('document.getElementById("l4-0-0-value").value="";captureLogState();toggleLogEntry(0,0,"done");saveLog("partial")');assert.equal(h.run('logState.liveWorkout?.inputs'),undefined);assert.equal(h.snapshot('data.logs[0].exercises[0].sets[0].value'),null);
+});
+for(const field of ['value','qty'])test('M13-011: unfinished interval '+field+' retains Live decimal units in ordinary logging',()=>{
+ const h=harness();timedPair(h);h.context.field=field;liveInput(h,field,'-');h.action('close');assert.equal(h.dialog.open,false);assert.equal(h.run('document.getElementById("l4-0-0-"+field).value'),'-');h.run('document.getElementById("l4-0-0-"+field).value=field==="qty"?"0.5":"13.5";captureLogState()');assert.equal(h.run('logState.liveWorkout.inputs'),undefined);assert.equal(h.snapshot('logState.items[0].entries[0][field]'),field==='qty'?'0.5':'13.5');h.run('toggleLogEntry(0,0,"done");saveLog("partial")');if(field==='qty')assert.equal(h.snapshot('data.logs[0].exercises[0].sets[0].actual.seconds'),30);else assert.equal(h.snapshot('data.logs[0].exercises[0].sets[0].actual.speedKmh'),13.5);
+});
+test('M13-011: rest text stays visible in the ordinary notice and can be corrected by reopening Live',()=>{
+ const h=harness();h.load();h.open();liveInput(h,'restSeconds','-');h.action('close');assert.equal(h.dialog.open,false);assert.equal(h.snapshot('logState.liveWorkout.inputs.restSeconds'),'-');assert.match(h.run('document.getElementById("logLivePending").textContent'),/Uferdig hviletid: -/);h.run('saveLog("partial")');assert.equal(h.snapshot('data.logs.length'),0);h.open();liveChange(h,'restSeconds','120');h.action('close');assert.equal(h.snapshot('logState.liveWorkout.restSeconds'),120);assert.equal(h.run('logState.liveWorkout.inputs'),undefined);
+});
+test('M13-011: correcting a pending field in an existing historical draft updates only that same ID',()=>{
+ const h=harness();h.load();h.open();liveInput(h,'value','75');h.action('done');h.action('review');h.action('partial');const saved=h.snapshot('data.logs[0]');returnToLive(h,saved.id);liveInput(h,'value','-');h.action('close');h.run('document.getElementById("l4-0-0-value").value="82.5";captureLogState();saveLog("partial")');assert.equal(h.snapshot('data.logs.length'),1);assert.equal(h.snapshot('data.logs[0].id'),saved.id);assert.equal(h.snapshot('data.logs[0].created'),saved.created);assert.equal(h.snapshot('data.logs[0].exercises[0].sets[0].value'),82.5);
+});
+test('M13-011: ordinary pending text and notice use English without changing the saved raw value',()=>{
+ const h=harness();h.load();h.open();h.run('uiLanguage="en"');liveInput(h,'value','-');h.action('close');assert.match(h.run('document.getElementById("logLivePending").textContent'),/Unfinished Live draft/);assert.equal(h.run('document.getElementById("l4-0-0-value").value'),'-');assert.equal(h.snapshot('logState.liveWorkout.inputs.value'),'-');
+});
+test('M13-011: deferred Live bootstrap restores unfinished text in the initial ordinary logger without a redraw',()=>{
+ const h=harness();timedPair(h);liveInput(h,'qty','0.');h.action('close');h.run('persist()');
+ const reload=harness(new Map(h.saved),true);
+ assert.equal(reload.run('document.getElementById("l4-0-0-qty").value'),'0.');assert.equal(reload.run('document.getElementById("logLivePending").hidden'),false);assert.equal(reload.snapshot('logState.liveWorkout.inputs.qty'),'0.');assert.equal(reload.snapshot('logState.items[0].entries[0].qty'),h.snapshot('logState.items[0].entries[0].qty'));assert.equal(reload.saved.get(DRAFTS),h.saved.get(DRAFTS));
 });
