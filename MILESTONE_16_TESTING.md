@@ -32,3 +32,21 @@ Visible app version, root JSON version 1 and existing storage keys remain unchan
 - iOS may suspend JavaScript and audio; elapsed time is reconstructed on return, but locked-screen audio/native continuous execution cannot be guaranteed in the current PWA. No GPS, Garmin, online official results import, cloud synchronization or native app in this milestone.
 - Race form edits are held in memory until explicit save (navigation and PWA-update guards); standard Live draft persistence is reused for simulations. No auto-confirmation of actual quantities. Race result is separate from the training-log reset action.
 - Official rulebook reference: HYROX Singles 2026/27 rulebook (division presets). Verify current rules against the event before competing.
+
+## Stabilization review – candidate 2 (2026-12-11)
+Reviewed candidate `55a9b0e1610a5423cc4016ecfc1096b3572d1cb6`.
+Resource release: `race-20261211-2`.
+
+| Finding | Fix |
+| --- | --- |
+| M16-001 (medium): partial Live measurement could be shown as full simulation time difference, even with manually confirmed splits | Keep measured session time visible; compare full times and Roxzone only when all actual splits have consistent complete Live measurement. Split comparisons remain available. |
+| M16-002 (medium): manually completed parts before starting Live could make the projection too optimistic | Suppress checkpoint and projection when completed prefix lacks positive measured times; ensure those measurements fit elapsed and transition time. |
+| M16-003 (medium): imported simulation could reference missing or unrelated recurring template | Validate linked existing program-only workout; archived and edited templates remain supported. |
+| M16-004 (test defect): browser cache assertion still expected 10 resources | Derive the exact precache count from the resource list, excluding the service worker itself. |
+
+Resume uses the newest saved simulation draft; same-session memory-only values are not unnecessarily reloaded. Controller integration now verifies that resuming a partial simulation and saving again retains the original log ID, and the cache test checks preservation of the prior Race release.
+
+- Final Node suite: 1,259/1,259 passed, including 5 additional regression tests and an extended controller integration test.
+- All 21 browser test scripts parse successfully; browser execution remains blocked by the absent Chromium binary. No browser pass claimed.
+- Codex Cloud continues to return HTTP 401; local read-only Codex review also failed to create a sandbox thread (read-only filesystem / bwrap permission restriction). This stabilization review used the available coding workspace, not independent Codex review.
+- `git diff --check` passed. No PR, merge or publication. Independent browser review and physical PC/iPhone tests remain release gates.

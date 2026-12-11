@@ -169,3 +169,13 @@ test('M16 retains the published M15 ten-resource shell and rejects a missing Rac
  w.stores.set(previous,old);await w.lifecycle('activate');assert.equal(w.stores.get(previous).size,10);
  const failed=worker({fail:['race-mode.js']});await assert.rejects(failed.lifecycle('install'));assert.ok(!failed.stores.has(CURRENT));
 });
+
+test('M16 stabilization keeps previous complete eleven-resource Race shell',async()=>{
+ const w=worker();await w.lifecycle('install');const previous=PREFIX+'race-20261211-1',old=new Map();
+ for(const [url,response] of w.stores.get(CURRENT)){
+  if(url.endsWith('index.html')||url.endsWith('pwa.js'))old.set(url,new Response((await response.clone().text()).replaceAll(RELEASE,'race-20261211-1'),{headers:response.headers}));
+  else old.set(url,response.clone());
+ }
+ w.stores.set(previous,old);await w.lifecycle('activate');assert.equal(w.stores.get(previous).size,11);
+ assert.equal((await w.message('CACHE_STATUS')).ready,true);
+});

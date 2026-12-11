@@ -554,7 +554,7 @@ test('M16 race controller creates and saves a plan via UI; write failure preserv
  const h=harness(),race=readFileSync(join(__dirname,'..','race-mode.js'),'utf8');
  vm.runInContext(race,h.context);
  const host=h.context.document.getElementById('raceMode');
- const click=(action,key)=>host.listeners.click({target:{closest:()=>({dataset:{raceAction:action,key}})}});
+ const click=(action,key,id)=>host.listeners.click({target:{closest:()=>({dataset:{raceAction:action,key,id}})}});
  const input=(key,value)=>host.listeners.input({target:{dataset:{raceField:key},value,type:'text'}});
  click('new');input('title','Oslo <race>');input('date','2027-01-19');input('division','women-pro');
  assert.equal(h.window.HybridRace.dirty(),true);
@@ -567,4 +567,9 @@ test('M16 race controller creates and saves a plan via UI; write failure preserv
  assert.equal(h.snapshot('data.logs.length'),1);
  assert.equal(h.snapshot('data.raceMode.results.length'),0);
  assert.equal(h.snapshot('data.raceMode.plans[0].division'),'women-pro');
+ const id=h.snapshot('data.logs[0].id'),simId=h.snapshot('data.raceMode.simulations[0].id');
+ click('resume-sim',null,simId);assert.equal(h.snapshot('logEditingId'),id);
+ assert.equal(h.snapshot('countLog().done'),1);assert.match(h.body.innerHTML,/RACE SIMULATION/);
+ h.action('review');h.action('partial');
+ assert.equal(h.snapshot('data.logs.length'),1);assert.equal(h.snapshot('data.logs[0].id'),id);
 });

@@ -6,7 +6,7 @@ function plan(division='men-open'){return r.makePlan('p','Oslo','2027-01-19',div
 function sim(format='full',division='men-open'){const snapshot=r.snapshot(plan(division));return {id:'s',planId:'p',workoutId:'w',date:'2026-12-11',format,snapshot,parts:r.makeParts(snapshot,format),roxGoal:format==='half'?150:300}}
 function result(division='men-open'){return {id:'r',planId:'p',date:'2027-01-19',snapshot:r.snapshot(plan(division)),runs:Array(8).fill(360),stations:[270,270,300,330,270,150,270,360],rox:300,penalty:0,total:5400,note:''}}
 function workout(s){let i=0;return r.makeWorkout(s,p=>p+'-'+(++i),5)}
-function log(s){return {type:s.workoutId,exercises:workout(s).exercises.map(e=>({...e,sets:[{done:true,skipped:false,hyroxActual:{...e.hyrox.plan}}]})),liveTiming:{elapsedMs:r.simGoal(s)*1000,transitionMs:s.roxGoal*1000}}}
+function log(s){return {type:s.workoutId,exercises:workout(s).exercises.map(e=>({...e,sets:[{done:true,skipped:false,hyroxActual:{...e.hyrox.plan}}]})),liveTiming:{elapsedMs:r.simGoal(s)*1000,transitionMs:s.roxGoal*1000,phases:Object.fromEntries(s.parts.flatMap(p=>[p.runSeconds,p.stationSeconds]).map((t,i)=>[i,t*1000]))}}}
 for(const [i,d] of r.divisions.entries())test('official station order and loads '+d,()=>{const p=r.preset(d);assert.deepEqual(p.map(x=>x.station),r.keys);assert.deepEqual(p.map(x=>x.meters),[1000,50,50,80,1000,200,100,null]);assert.equal(p[7].reps,100);for(const x of p)assert.equal(x.runMeters,1000);assert.deepEqual(p.map(x=>x.kg),[[null,102,78,null,null,16,10,4],[null,152,103,null,null,24,20,6],[null,152,103,null,null,24,20,6],[null,202,153,null,null,32,30,9]][i]);assert.equal(p[5].loadBasis,'per_hand')});
 test('all three default budgets equal independent goals',()=>{for(const s of Object.values(plan().strategies))assert.equal(r.budget(s).delta,0);const p=plan();p.strategies.A.runs[0]+=10;assert.equal(r.budget(p.strategies.A).delta,10);assert.equal(r.budget(p.strategies.B).delta,0)});
 test('time parser accepts seconds and clock syntax and preserves optional unknown',()=>{assert.equal(r.parseTime('1:30:00'),5400);assert.equal(r.parseTime('6:08'),368);assert.equal(r.parseTime('20'),20);assert.equal(r.parseTime('',true),null);assert.equal(r.parseTime('0:00',false,true),0);for(const x of ['','-1','1:60','1.5','2:3','0:00','13:00:00'])assert.throws(()=>r.parseTime(x))});
@@ -26,3 +26,26 @@ test('live projection unavailable when existing workout is changed',()=>{const s
 test('simulation result requires matching snapshot, never uses planned values as actual',()=>{const s=sim(),l=log(s);l.exercises[0].sets[0].hyroxActual.seconds=null;l.exercises[1].sets[0].done=false;l.exercises[2].sets[0].hyroxActual.meters=null;const z=r.simulationResult(s,l);assert.equal(z.times[0],null);assert.equal(z.times[1],null);assert.equal(z.completed,15);assert.equal(z.targetsMet,false);l.exercises[1].hyrox.plan.kg=5;assert.equal(r.simulationResult(s,l),null)});
 test('full simulation vs recent same class race only with confirmed quantity and known times',()=>{const s=sim(),l=log(s),a=result();assert.equal(r.compareSimulation(s,l,a).total,0);a.runs[2]=null;assert.equal(r.compareSimulation(s,l,a).runs[2],null);assert.equal(r.compareSimulation(s,l,result('women-open')),null);assert.equal(r.compareSimulation(sim('half'),log(sim('half')),a),null);l.exercises[0].sets[0].hyroxActual.meters=900;assert.equal(r.compareSimulation(s,l,a),null)});
 test('additive backup roundtrip, optional legacy field and duplicate rejection',()=>{assert.doesNotThrow(()=>r.validateBackup({workouts:[]}));const x={version:1,plans:[plan()],results:[result()],simulations:[sim()]};assert.deepEqual(r.validateRace(JSON.parse(JSON.stringify(x))),x);assert.throws(()=>r.validateRace({...x,plans:[]}));assert.throws(()=>r.validateRace({...x,results:[result(),result()]}));assert.throws(()=>r.validateRace({...x,simulations:[sim(),{...sim(),id:'other'}]}));});
+test('M16-001: partially timed or manually confirmed simulation never claims a full finish difference',()=>{
+ const s=sim(),l=log(s),a=result();l.liveTiming.elapsedMs=60000;l.liveTiming.transitionMs=0;l.liveTiming.phases={0:60000};
+ const z=r.simulationResult(s,l);assert.equal(z.total,60);assert.equal(z.comparableTotal,null);assert.equal(z.delta,null);
+ assert.equal(r.compareSimulation(s,l,a).total,null);assert.equal(r.compareSimulation(s,l,a).rox,null);
+ assert.equal(r.compareSimulation(s,l,a).runs[0],0);
+});
+test('M16-001: total comparisons require every entry timed with consistent measured and actual seconds',()=>{
+ const s=sim(),l=log(s);assert.equal(r.simulationResult(s,l).comparableTotal,5400);l.exercises[0].sets[0].hyroxActual.seconds=365;
+ assert.equal(r.simulationResult(s,l).comparableTotal,null);l.exercises[0].sets[0].hyroxActual.seconds=360;l.liveTiming.elapsedMs+=1000;
+ assert.equal(r.simulationResult(s,l).comparableTotal,null);
+});
+test('M16-002: manual completions before Live cannot produce an impossibly optimistic projection',()=>{
+ const s=sim(),list=workout(s).exercises.map((e,i)=>({item:e,entry:{done:i===0,skipped:false}})),state={mode:'hyrox',transition:false,transitionMs:0,elapsedMs:0,phaseElapsedMs:0,status:'ready',entryIndex:1,timings:{}};
+ assert.equal(r.liveInfo(state,list,1,s).projection,null);assert.equal(r.liveInfo(state,list,1,s).checkpoint,null);
+ state.timings[0]=0;assert.equal(r.liveInfo(state,list,1,s).projection,null);
+ state.timings[0]=360000;state.elapsedMs=360000;assert.equal(r.liveInfo(state,list,1,s).projection,5400);
+});
+test('M16-003: invalid backup simulation links rejected, archived and edited program-only template retained',()=>{
+ const s=sim(),v={raceMode:{version:1,plans:[plan()],results:[],simulations:[s]},workouts:[]};
+ assert.throws(()=>r.validateBackup(v));v.workouts=[{id:s.workoutId}];assert.throws(()=>r.validateBackup(v));
+ v.workouts=[{...workout(s),archived:true}];assert.doesNotThrow(()=>r.validateBackup(v));
+ assert.doesNotThrow(()=>r.validateBackup({workouts:[]}));
+});

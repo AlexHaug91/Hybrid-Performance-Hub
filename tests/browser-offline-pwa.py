@@ -78,7 +78,7 @@ def main():
                     assert json.loads(manifest['data'])['start_url']=='./'
                     names=page.evaluate('caches.keys()');owned=[n for n in names if n.startswith('hybrid-shell:')];assert len(owned)==1
                     resources=page.evaluate('''async name => (await (await caches.open(name)).keys()).map(r=>r.url)''',owned[0])
-                    assert len(resources)==10 and all(r.startswith(url) for r in resources)
+                    assert len(resources)==len(FILES)-1 and all(r.startswith(url) for r in resources)
                     def nav(label):page.locator('#mobileNav' if width<760 else '#sidenav').get_by_role('button',name=label,exact=False).click()
                     # Create an actual planned occurrence before disconnecting.
                     nav('Plan');page.get_by_role('button',name='Ekstra økt denne uken',exact=True).click()
