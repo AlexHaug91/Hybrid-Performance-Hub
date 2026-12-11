@@ -441,6 +441,7 @@
     if(timer)timer.textContent=formatMs(currentTimer(s,p,now));
     const total=dialog.querySelector('[data-live-total]');if(total)total.textContent=formatMs(elapsed(s,'elapsedMs',now));
     const round=dialog.querySelector('[data-live-round]');if(round)round.textContent=formatMs(roundMs(s,p,flatten(),now)||0);
+    window.HybridRace?.liveTick?.(dialog,s,flatten(),now);
   }
   function reconcile(now,force=false){
     const s=activeState();if(!background(s)||s.status!=='active')return true;
@@ -713,7 +714,7 @@
       s.rest?fragment('<p>Hvile mellom sett. Du kan avslutte hvilen når du er klar.</p>'):
       fragment('<p>Plan: ')+esc(p.item.kind==='hyrox'?hyroxPlanLabel(p.item):p.item.intervalPlan?intervalPlanLabel(p.item.intervalPlan):p.item.dose||text('Fritt'))+(!p.item.intervalPlan&&p.item.target?' · '+esc(p.item.target)+' '+esc(p.item.unit||''):'')+fragment('</p>')+(p.item.kind==='hyrox'&&!s.transition?hyroxPreviousHTML(p.item):'')+input)+
       (s.mode==='strength'&&!ended?fragment('<label class="live-rest-setting">Standard hvile (sekunder)<input data-live-field="restSeconds" type="text" inputmode="numeric" maxlength="32" value="')+esc(pending.restSeconds??s.restSeconds)+fragment('"></label>'):'')+
-      fragment('</section>')+nextHTML+buttons+
+      fragment('</section>')+nextHTML+(window.HybridRace?.livePanel?.(s,list,now)||'')+buttons+
       fragment('<div class="live-actions"><button data-live-action="close" class="live-link">Tilbake til vanlig logging</button></div>')+
       fragment('<p class="live-error" role="alert" ')+(alertText||inputError()?'':'hidden')+fragment('>')+esc(text(alertText||inputError()))+fragment('</p>')+
       fragment('<p class="live-foot">Knapper for sett og drag registrerer bare etter bekreftelse. Timeren markerer aldri noe automatisk som gjennomført.</p>');
