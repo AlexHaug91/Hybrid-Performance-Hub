@@ -179,3 +179,11 @@ test('M16 stabilization keeps previous complete eleven-resource Race shell',asyn
  w.stores.set(previous,old);await w.lifecycle('activate');assert.equal(w.stores.get(previous).size,11);
  assert.equal((await w.message('CACHE_STATUS')).ready,true);
 });
+
+test('M17 keeps published M16 eleven-resource Race shell during Insights upgrade',async()=>{
+ const w=worker();await w.lifecycle('install');const prior='race-20261215-4',previous=PREFIX+prior,old=new Map();
+ for(const [url,response] of w.stores.get(CURRENT)){
+  if(url.endsWith('index.html')||url.endsWith('pwa.js'))old.set(url,new Response((await response.clone().text()).replaceAll(RELEASE,prior),{headers:response.headers}));else old.set(url,response.clone());
+ }
+ w.stores.set(previous,old);await w.lifecycle('activate');assert.equal(w.stores.get(previous).size,11);assert.equal((await w.message('CACHE_STATUS')).ready,true);
+});
