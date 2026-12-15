@@ -126,3 +126,66 @@ Grunnlag: `b9aac0e4934448aa5b28495b0a711460b158f927`, tidligere 1 272/1 272 Node
 - Ressursversjon koordinert til `race-20261215-4`. Én ny Node-baserte UI-regresjon for metadata og alle tre simuleringsformater (inkludert uendret lagring ved avbrutt simulering). Hele Node-pakken: 1 273/1 273 bestått. `git diff --check` bestått.
 - Utvidet eksisterende nettlesertest for individuelle feltgrenser, overlapp, tomt/utfylt dato/tid og egne løps-/stasjonsfelt på 320, 375, 393, 402, 430 og 1280 px. Alle 21 Python-skript kan parses. Forsøk på faktisk Chromium-kjøring i dette miljøet feilet ved oppstart da nettleserbinæren manglet; ingen ny nettleserbestått-status påstås.
 - Før publisering: bekreft fysisk iPhone-layout (dato, starttid og klasse), separat løp/stasjon, og kjør nettleserpakken på ny kandidat. Ingen PR, merge eller publisering.
+
+
+## Endelig release-kandidat og testgodkjenning (2026-12-15)
+
+Testet appkode: `09cc372625868249f5d81881bfb4bdc32b190f1e` på `feature/hyrox-race-mode-m16`. PWA-ressursversjon: `race-20261215-4`. Denne avsluttende statusen erstatter de tidligere ventende kontrollene ovenfor; de tidligere testkjøringene beholdes som historikk.
+
+### Manuell akseptanse – alle 64 kontrollpunkter bestått
+
+Alex har eksplisitt godkjent hver testfase på PC/iPhone. 16A–16F ble gjennomført i ordinær funksjonsrunde; 16G etter oppdatering til layoutkandidaten `09cc372`.
+
+| Testfase | Bestått | Dokumentert omfang |
+| --- | ---: | --- |
+| 16A | 8/8 | Konkurranseplanlegging, opprettelse av testplan, dato/starttid, klasse og strategi |
+| 16B | 9/9 | Plan A/B/C, endring av løpsmål, beregnet sluttid og treningssimulering |
+| 16C | 9/9 | Konkurransedag, utstyr/notater, registrerte konkurranseresultater og sammenligning |
+| 16D | 12/12 | Full HYROX Live-simulering, tid, faktiske mengder, estimat ved avvik og korrigering |
+| 16E | 10/10 | Fysisk iPhone, Half HYROX, appbytte, skjermlås og installert PWA |
+| 16F | 10/10 | Dataintegritet og regresjon |
+| 16G | 6/6 | Visuell etterkontroll av M16-007 og M16-008 |
+| **Totalt** | **64/64** | **100 % bestått** |
+
+For 16A–16E er de rapporterte antallene og tilgjengelige testscenarioene dokumentert ovenfor. Den opprinnelige teksten for hvert av de 48 individuelle avkrysningspunktene kan ikke gjenhentes, så det er ikke konstruert nye enkeltpunkter i ettertid. For 16F og 16G er de opprinnelige kontrollpunktene tilgjengelige:
+
+#### 16F – Dataintegritet og regresjon (10/10)
+
+- [x] Gjennomført HYROX-simulering vises i treningsloggen med riktige resultater.
+- [x] Simuleringen telles kun én gang i Performance Analytics.
+- [x] Offisielle konkurranseresultater holdes adskilt fra treningsloggen.
+- [x] Simuleringen opprettes ikke som en fast ukentlig treningsøkt.
+- [x] Lagrede konkurranseplaner og resultater bevares etter oppdatering av siden.
+- [x] Språkbytte mellom norsk og engelsk fungerer.
+- [x] Lagrede konkurranseplaner er tilgjengelige uten internett.
+- [x] Vanlige styrkeøkter fungerer fortsatt i Live Workout.
+- [x] Vanlige intervalløkter fungerer fortsatt i Live Workout.
+- [x] Eksport av treningsdata til JSON fungerer.
+
+#### 16G – Visuell etterkontroll (6/6)
+
+- [x] Konkurransedato holder seg innenfor kortet.
+- [x] Starttidspunkt og klassefelt overlapper ikke.
+- [x] Klassefeltet har riktig størrelse, plassering og fungerer ved valg av klasse.
+- [x] Løpedel og stasjon vises tydelig adskilt med egne distanser og tidsmål.
+- [x] Full, Half og egendefinert simulering vises korrekt.
+- [x] Layouten ser også riktig ut på PC.
+
+### Endelig automatisert kvalitetssikring
+
+En ny lokal Node-kjøring på en kopi hvor Git-blob-SHA for alle 11 endrede filer samsvarte med `09cc372` ga **1 273/1 273 bestått**, uten feil eller hoppede tester. Alle 21 Python-skript kan parses. JavaScript-syntakskontroller og `git diff --check` bestod. Ressursversjonen samsvarer i HTML, PWA-script og service worker. Chromium manglet i det lokale miljøet.
+
+Alex videresendte deretter resultatet fra avsluttende Codex-kvalitetssikring på nøyaktig samme commit:
+
+- **1 273/1 273 Node-tester bestod**, uten feil eller hoppede tester.
+- **21/21 nettlesertestskript bestod** i Chromium (alle skriptene i listen ovenfor).
+- **M16-007:** Løp og stasjon vises separat i alle åtte runder, i full, halv og egendefinert simulering på norsk og engelsk.
+- **M16-008:** Planfeltene holder seg innenfor kortet uten overlapp, inklusive mobilbredder, 640/641 px-grensen og PC.
+- Dataintegritet, Live, historikk, JSON og offline-regresjoner bestod.
+- Ingen tekniske avvik rapportert og ingen kodeendringer i den avsluttende kjøringen.
+
+### Release-vurdering
+
+M16-001–M16-008 er rettet og etterkontrollert. Samtlige manuelle kontrollpunkter og endelige automatiserte testpakker er bestått; ingen kjente blokkerende funn i de testede scenarioene. Den endelige dokumentasjonsoppdateringen er uten endring i appkode, ressursversjon eller tester. Eksisterende begrensninger for iOS-bakgrunnskjøring, lyd ved skjermlås, løpsprognose og Singles-støtte gjelder fortsatt.
+
+Alex har 2026-12-15 godkjent opprettelse av Pull Request mot `main`. Merge og eventuell automatisk GitHub Pages-publisering krever separat eksplisitt godkjenning.
