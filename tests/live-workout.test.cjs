@@ -16,7 +16,7 @@ function harness(saved=new Map(),bootstrap=false){
   const alerts=[],fields=new Map(),eventListeners=new Map(),blocked=new Set();
   const field=id=>({id,value:'',innerHTML:'',textContent:'',disabled:false,style:{setProperty(){}},
     dataset:{},classList:{add(){},remove(){},contains(){return false}},
-    focus(){},scrollIntoView(){},setAttribute(){},addEventListener(){},showModal(){this.open=true},close(){this.open=false}});
+    focus(){},scrollIntoView(){},setAttribute(){},listeners:{},querySelector(){return null},addEventListener(name,fn){this.listeners[name]=fn},showModal(){this.open=true},close(){this.open=false}});
   const body=field('liveBody');let dialog=null;
   const errorNode={hidden:true,set textContent(value){body.innerHTML=body.innerHTML.replace(/(<p class=\"live-error\"[^>]*>)[\s\S]*?(<\/p>)/,(_,start,end)=>start+value+end)}};
   const document={
@@ -535,4 +535,64 @@ test('M15-005: saved interval snapshots stay intervals after changing the curren
  const h=harness();m15Mixed(h);h.action('review');h.action('review-done',0);h.action('partial');const record=h.snapshot('data.logs[0]');
  h.run(`data.workouts.find(w=>w.id==='interval').mode='mixed';data.workouts.find(w=>w.id==='interval').exercises=[{name:'Benkpress',dose:'1 × 5',target:'75',unit:'kg'}];editSavedLog(${JSON.stringify(record.id)})`);
  assert.equal(h.open(),true);assert.equal(h.snapshot('logState.liveWorkout.mode'),'interval');assert.deepEqual(h.snapshot('data.logs[0]'),record);
+});
+
+test('M16 race simulation uses existing HYROX Live, retains one log and passes core JSON validation',()=>{
+ const r=require('../race-mode.js'),h=harness(),p=r.makePlan('p','Test race','2027-01-19','men-open'),snapshot=r.snapshot(p);
+ const s={id:'s',planId:'p',workoutId:'race-w',date:'2026-12-09',format:'full',snapshot,parts:r.makeParts(snapshot,'full'),roxGoal:300};let i=0;
+ h.context.raceWorkout=r.makeWorkout(s,p=>p+'-'+(++i),3);h.context.raceData={version:1,plans:[p],results:[],simulations:[s]};h.window.HybridRace={validateBackup:r.validateBackup};
+ h.run('data.workouts.push(raceWorkout);data.raceMode=raceData');assert.equal(h.run('validateBackup(data).version'),1);
+ h.load(s.workoutId);assert.equal(h.open(),true);assert.equal(h.snapshot('logState.items.length'),16);assert.equal(h.snapshot('countLog().done'),0);
+ h.action('pause');h.advance(5000);h.action('done');assert.equal(h.snapshot('logState.items[0].entries[0].done'),true);
+ h.action('review');h.action('partial');assert.equal(h.snapshot('data.logs.length'),1);assert.equal(h.run('validateBackup({...data,draftsV4:logDrafts}).version'),1);
+ const result=r.simulationResult(s,h.snapshot('data.logs[0]'));assert.ok(result);assert.equal(result.completed,1);assert.equal(result.times[0],5);assert.equal(result.times[1],null);assert.equal(result.targetsMet,false);
+ assert.equal(h.snapshot('data.raceMode.results.length'),0);
+ h.run('data.raceMode.results.push({id:"broken"})');assert.throws(()=>h.run('validateBackup(data)'));
+});
+
+test('M16 race controller creates and saves a plan via UI; write failure preserves form; simulation starts existing Live',()=>{
+ const h=harness(),race=readFileSync(join(__dirname,'..','race-mode.js'),'utf8');
+ vm.runInContext(race,h.context);
+ const host=h.context.document.getElementById('raceMode');
+ const click=(action,key,id)=>host.listeners.click({target:{closest:()=>({dataset:{raceAction:action,key,id}})}});
+ const input=(key,value)=>host.listeners.input({target:{dataset:{raceField:key},value,type:'text'}});
+ click('new');input('title','Oslo <race>');input('date','2027-01-19');input('division','women-pro');
+ assert.equal(h.window.HybridRace.dirty(),true);
+ assert.equal(h.snapshot('prepareDataForPwaUpdate().reason'),'forms');
+ h.blocked.add(MAIN);click('save');assert.equal(h.window.HybridRace.dirty(),true);assert.equal(h.run('data.raceMode'),undefined);
+ h.blocked.clear();click('save');assert.equal(h.snapshot('data.raceMode.plans.length'),1);assert.match(host.innerHTML,/Oslo &lt;race&gt;/);assert.equal(h.window.HybridRace.dirty(),false);
+ click('simulation','half');click('save');assert.equal(h.snapshot('data.raceMode.simulations.length'),1);assert.equal(h.snapshot('logState.items.length'),16);assert.equal(h.snapshot('countLog().done'),0);assert.match(h.body.innerHTML,/RACE SIMULATION/);
+ assert.equal(h.run('validateBackup({...data,draftsV4:logDrafts}).version'),1);
+ h.action('pause');h.advance(5000);h.action('done');h.action('review');h.action('partial');
+ assert.equal(h.snapshot('data.logs.length'),1);
+ assert.equal(h.snapshot('data.raceMode.results.length'),0);
+ assert.equal(h.snapshot('data.raceMode.plans[0].division'),'women-pro');
+ const id=h.snapshot('data.logs[0].id'),simId=h.snapshot('data.raceMode.simulations[0].id');
+ click('resume-sim',null,simId);assert.equal(h.snapshot('logEditingId'),id);
+ assert.equal(h.snapshot('countLog().done'),1);assert.match(h.body.innerHTML,/RACE SIMULATION/);
+ h.action('review');h.action('partial');
+ assert.equal(h.snapshot('data.logs.length'),1);assert.equal(h.snapshot('data.logs[0].id'),id);
+});
+
+test('M16-007/008: Race form isolates metadata fields and labels every run/station segment in all simulation formats',()=>{
+ const h=harness();vm.runInContext(readFileSync(join(__dirname,'..','race-mode.js'),'utf8'),h.context);
+ const host=h.context.document.getElementById('raceMode');
+ const click=(action,key)=>host.listeners.click({target:{closest:()=>({dataset:{raceAction:action,key}})}});
+ const input=(key,value)=>host.listeners.input({target:{dataset:{raceField:key},value,type:'text'}});
+ click('new');assert.match(host.innerHTML,/class="race-grid race-plan-fields"/);
+ for(const k of ['title','date','start','division','selected'])assert.match(host.innerHTML,new RegExp('data-race-field="'+k+'"'));
+ input('title','Layout regression');input('date','2027-01-19');input('start','10:00');input('division','women-pro');click('save');
+ assert.equal(h.snapshot('data.raceMode.plans[0].start'),'10:00');
+ for(const mode of ['full','half','custom']){
+  click('simulation',mode);
+  assert.equal((host.innerHTML.match(/data-race-segment="run"/g)||[]).length,8);
+  assert.equal((host.innerHTML.match(/data-race-segment="station"/g)||[]).length,8);
+  assert.match(host.innerHTML,/<strong>Løping<\/strong>/);assert.match(host.innerHTML,/<strong>SkiErg<\/strong>/);
+  assert.match(host.innerHTML,/data-race-field="runSeconds0"/);assert.match(host.innerHTML,/data-race-field="stationSeconds0"/);
+  if(mode==='custom'){assert.match(host.innerHTML,/data-race-field="runMeters0"/);assert.match(host.innerHTML,/data-race-field="meters0"/)}
+  else assert.match(host.innerHTML,new RegExp('<strong>Løping</strong><p class="muted">'+(mode==='half'?500:1000)+' m</p>'));
+  click('cancel');
+ }
+ assert.equal(h.snapshot('data.raceMode.simulations.length'),0);
+ assert.equal(h.snapshot('data.logs.length'),0);
 });
