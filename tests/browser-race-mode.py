@@ -16,6 +16,35 @@ class Handler(SimpleHTTPRequestHandler):
         try:super().do_GET()
         except (BrokenPipeError,ConnectionResetError):pass
 
+def check_plan_field_layout(page,width):
+    # Check individual field bounds, not only document.scrollWidth: one native
+    # input can overlap the next cell without causing page-level overflow.
+    layout=page.locator('.race-plan-fields').evaluate("""grid=>{
+        const bounds=grid.getBoundingClientRect();
+        const fields=[...grid.querySelectorAll('input,select')];
+        return {width:bounds.width,columns:getComputedStyle(grid).gridTemplateColumns.split(' ').length,
+          inside:fields.every(e=>{const r=e.getBoundingClientRect();return r.left>=bounds.left-1&&r.right<=bounds.right+1&&r.width>0}),
+          overlaps:fields.some((e,i)=>fields.slice(i+1).some(f=>{const a=e.getBoundingClientRect(),b=f.getBoundingClientRect();return Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1}))};
+    }""")
+    assert layout['inside'] and not layout['overlaps'],(width,layout)
+    assert layout['columns']==(1 if width<=640 else 2),(width,layout)
+
+def check_simulation_segments(controller,mode):
+    for kind in ['run','station']:
+        segments=controller.locator('[data-race-segment="'+kind+'"]')
+        assert segments.count()==8
+    first_run=controller.locator('[data-race-segment="run"]').first
+    first_station=controller.locator('[data-race-segment="station"]').first
+    assert 'Løping' in first_run.inner_text() and 'SkiErg' in first_station.inner_text()
+    assert first_run.locator('[data-race-field="runSeconds0"]').count()==1
+    assert first_station.locator('[data-race-field="stationSeconds0"]').count()==1
+    if mode=='custom':
+        assert first_run.locator('[data-race-field="runMeters0"]').count()==1
+        assert first_station.locator('[data-race-field="meters0"]').count()==1
+    else:
+        distance='500 m' if mode=='half' else '1000 m'
+        assert distance in first_run.inner_text() and distance in first_station.inner_text()
+
 def scenario(browser,url,width,height):
     context=browser.new_context(viewport={'width':width,'height':height},is_mobile=width<760,has_touch=width<760)
     page=context.new_page()
@@ -29,9 +58,12 @@ def scenario(browser,url,width,height):
     def field(name): return controller.locator('[data-race-field="'+name+'"]')
     page.locator('#page-home button:has-text("HYROX Race Mode")').click()
     action('new').click()
+    check_plan_field_layout(page,width)
     field('title').fill('Oslo race <2027>')
     field('date').fill('2027-01-19')
     field('division').select_option('women-pro')
+    field('start').fill('10:00')
+    check_plan_field_layout(page,width)
     field('B-r0').fill('5:50')
     assert controller.locator('[data-race-budget]').inner_text().startswith('1:29:50')
     action('save').click()
@@ -48,6 +80,7 @@ def scenario(browser,url,width,height):
     assert page.evaluate('data.raceMode.results[0].runs[1]') is None
     assert page.evaluate('data.logs.length')==0
     action('simulation').filter(has_text='Half HYROX').click()
+    check_simulation_segments(controller,'half')
     action('save').click()
     dialog=page.locator('#liveWorkoutDialog')
     dialog.wait_for(state='visible')
@@ -117,6 +150,7 @@ def independent_qa(browser,url,width,height):
     assert official['runs'][1] is None and official['penalty'] is None and page.evaluate('data.logs.length')==0
     before_custom=page.evaluate('JSON.stringify(data)')
     action('simulation').locator('xpath=self::*[@data-key="custom"]').click()
+    check_simulation_segments(host,'custom')
     field('include1').uncheck();field('runMeters0').fill('750');field('kg5').fill('22.5');field('runSeconds0').fill('4:')
     action('save').click();assert page.evaluate('JSON.stringify(data)')==before_custom
     page.evaluate("setLanguage('en')")
@@ -125,7 +159,7 @@ def independent_qa(browser,url,width,height):
     page.evaluate("setLanguage('nb')");field('runSeconds0').fill('4:00')
     allow_discard=True;action('cancel').click();allow_discard=False
     assert page.evaluate('JSON.stringify(data)')==before_custom
-    action('simulation').locator('xpath=self::*[@data-key="full"]').click();action('save').click()
+    action('simulation').locator('xpath=self::*[@data-key="full"]').click();check_simulation_segments(host,'full');action('save').click()
     dialog=page.locator('#liveWorkoutDialog');assert dialog.is_visible()
     sim_id=page.evaluate('data.raceMode.simulations[0].id')
     assert page.evaluate('weekOccurrences(startWeek(new Date()),true).some(o=>o.workoutId===logState.type)') is False
@@ -182,7 +216,7 @@ def main():
     try:
         with sync_playwright() as p:
             browser=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
-            for width,height in [(320,640),(375,667),(393,852),(1280,900)]:
+            for width,height in [(320,640),(375,667),(393,852),(402,874),(430,932),(1280,900)]:
                 url=f'http://127.0.0.1:{server.server_port}/{ROOT.name}/'
                 scenario(browser,url,width,height)
                 independent_qa(browser,url,width,height)

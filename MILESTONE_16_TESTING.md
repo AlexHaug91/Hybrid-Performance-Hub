@@ -1,7 +1,7 @@
 # Milestone 16 – HYROX Race Mode (implementation candidate)
 
 Base: published M15 main `a586ab88a9bd6aecf5fcecc69a224a4c74730ab4`.
-Branch: `feature/hyrox-race-mode-m16`. Current resource release: `race-20261211-3`.
+Branch: `feature/hyrox-race-mode-m16`. Current resource release: `race-20261215-4`.
 Visible app version, root JSON version 1 and existing storage keys remain unchanged.
 
 ## Scope
@@ -116,3 +116,13 @@ Alle nettleserskript som bestod:
 - [ ] Gjenta Live-bakgrunn/låst skjerm, offline og JSON-gjenoppretting i Safari og installert PWA på fysisk iPhone.
 
 Begrensninger: Chromium-kjøring og simulerte synlighet-/klokkehendelser verifiserer ikke faktisk iOS-bakgrunnskjøring eller lyd under låst skjerm. Prognosen er målt tid pluss gjenværende mål og overgangsbudsjett, ikke en fysiologisk prestasjonsmodell. Gjeldende arrangementsregler må fortsatt kontrolleres mot regelboken. Ingen PR, merge eller publisering inngår i denne kvalitetssikringen.
+
+## Manuell etterkontroll – visuelle rettinger (2026-12-15)
+
+Grunnlag: `b9aac0e4934448aa5b28495b0a711460b158f927`, tidligere 1 272/1 272 Node og 21/21 nettleserskript. Alex har rapportert 48/48 beståtte manuelle kontrollpunkter i 16A–16E på denne versjonen, inkludert fysisk iPhone (bakgrunn, skjermlås og installert PWA). 16F pågår.
+
+- M16-007: Full, Half og egendefinert simuleringsvisning merker løping og stasjon separat i hver runde, med egne distanse-/mengde- og tidsfelt. Dette endrer bare presentasjon, ikke plan eller målinger.
+- M16-008: iOS-skjermbilde viste overlapp mellom starttidsfelt og klassevalg, samt datofelt utenfor kortet. Konkurranseplanens metadata plasseres i én kolonne på mobil (til og med 640 px); dato/tid og valg begrenses til tilgjengelig bredde, med native felt fortsatt tilgjengelige og mørk fargepalett. Desktop beholder to kolonner. Ingen endring i datamodell eller validering.
+- Ressursversjon koordinert til `race-20261215-4`. Én ny Node-baserte UI-regresjon for metadata og alle tre simuleringsformater (inkludert uendret lagring ved avbrutt simulering). Hele Node-pakken: 1 273/1 273 bestått. `git diff --check` bestått.
+- Utvidet eksisterende nettlesertest for individuelle feltgrenser, overlapp, tomt/utfylt dato/tid og egne løps-/stasjonsfelt på 320, 375, 393, 402, 430 og 1280 px. Alle 21 Python-skript kan parses. Forsøk på faktisk Chromium-kjøring i dette miljøet feilet ved oppstart da nettleserbinæren manglet; ingen ny nettleserbestått-status påstås.
+- Før publisering: bekreft fysisk iPhone-layout (dato, starttid og klasse), separat løp/stasjon, og kjør nettleserpakken på ny kandidat. Ingen PR, merge eller publisering.

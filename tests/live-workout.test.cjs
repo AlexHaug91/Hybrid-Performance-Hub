@@ -573,3 +573,26 @@ test('M16 race controller creates and saves a plan via UI; write failure preserv
  h.action('review');h.action('partial');
  assert.equal(h.snapshot('data.logs.length'),1);assert.equal(h.snapshot('data.logs[0].id'),id);
 });
+
+test('M16-007/008: Race form isolates metadata fields and labels every run/station segment in all simulation formats',()=>{
+ const h=harness();vm.runInContext(readFileSync(join(__dirname,'..','race-mode.js'),'utf8'),h.context);
+ const host=h.context.document.getElementById('raceMode');
+ const click=(action,key)=>host.listeners.click({target:{closest:()=>({dataset:{raceAction:action,key}})}});
+ const input=(key,value)=>host.listeners.input({target:{dataset:{raceField:key},value,type:'text'}});
+ click('new');assert.match(host.innerHTML,/class="race-grid race-plan-fields"/);
+ for(const k of ['title','date','start','division','selected'])assert.match(host.innerHTML,new RegExp('data-race-field="'+k+'"'));
+ input('title','Layout regression');input('date','2027-01-19');input('start','10:00');input('division','women-pro');click('save');
+ assert.equal(h.snapshot('data.raceMode.plans[0].start'),'10:00');
+ for(const mode of ['full','half','custom']){
+  click('simulation',mode);
+  assert.equal((host.innerHTML.match(/data-race-segment="run"/g)||[]).length,8);
+  assert.equal((host.innerHTML.match(/data-race-segment="station"/g)||[]).length,8);
+  assert.match(host.innerHTML,/<strong>Løping<\/strong>/);assert.match(host.innerHTML,/<strong>SkiErg<\/strong>/);
+  assert.match(host.innerHTML,/data-race-field="runSeconds0"/);assert.match(host.innerHTML,/data-race-field="stationSeconds0"/);
+  if(mode==='custom'){assert.match(host.innerHTML,/data-race-field="runMeters0"/);assert.match(host.innerHTML,/data-race-field="meters0"/)}
+  else assert.match(host.innerHTML,new RegExp('<strong>Løping</strong><p class="muted">'+(mode==='half'?500:1000)+' m</p>'));
+  click('cancel');
+ }
+ assert.equal(h.snapshot('data.raceMode.simulations.length'),0);
+ assert.equal(h.snapshot('data.logs.length'),0);
+});
