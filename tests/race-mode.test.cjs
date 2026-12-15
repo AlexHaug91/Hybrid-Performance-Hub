@@ -38,7 +38,7 @@ test('M16-001: total comparisons require every entry timed with consistent measu
  assert.equal(r.simulationResult(s,l).comparableTotal,null);
 });
 test('M16-002: manual completions before Live cannot produce an impossibly optimistic projection',()=>{
- const s=sim(),list=workout(s).exercises.map((e,i)=>({item:e,entry:{done:i===0,skipped:false}})),state={mode:'hyrox',transition:false,transitionMs:0,elapsedMs:0,phaseElapsedMs:0,status:'ready',entryIndex:1,timings:{}};
+ const s=sim(),list=workout(s).exercises.map((e,i)=>({item:e,entry:{done:i===0,skipped:false,hyroxInput:{meters:i===0?'1000':'',seconds:i===0?'6:00':'',reps:'',kg:'',note:''}}})),state={mode:'hyrox',transition:false,transitionMs:0,elapsedMs:0,phaseElapsedMs:0,status:'ready',entryIndex:1,timings:{}};
  assert.equal(r.liveInfo(state,list,1,s).projection,null);assert.equal(r.liveInfo(state,list,1,s).checkpoint,null);
  state.timings[0]=0;assert.equal(r.liveInfo(state,list,1,s).projection,null);
  state.timings[0]=360000;state.elapsedMs=360000;assert.equal(r.liveInfo(state,list,1,s).projection,5400);
@@ -48,4 +48,32 @@ test('M16-003: invalid backup simulation links rejected, archived and edited pro
  assert.throws(()=>r.validateBackup(v));v.workouts=[{id:s.workoutId}];assert.throws(()=>r.validateBackup(v));
  v.workouts=[{...workout(s),archived:true}];assert.doesNotThrow(()=>r.validateBackup(v));
  assert.doesNotThrow(()=>r.validateBackup({workouts:[]}));
+});
+
+function liveFixture(s,count=0){
+ const list=workout(s).exercises.map((item,i)=>({item,entry:{done:i<count,skipped:false,hyroxInput:{meters:item.hyrox.plan.meters===null?'':String(item.hyrox.plan.meters),reps:item.hyrox.plan.reps===null?'':String(item.hyrox.plan.reps),kg:item.hyrox.plan.kg===null?'':String(item.hyrox.plan.kg),seconds:r.format(item.hyrox.plan.seconds),note:''}}}));
+ const timings=Object.fromEntries(list.slice(0,count).map((p,i)=>[i,p.item.hyrox.plan.seconds*1000]));
+ const state={mode:'hyrox',transition:false,transitionMs:0,elapsedMs:Object.values(timings).reduce((a,b)=>a+b,0),phaseElapsedMs:0,status:count===list.length?'review':'paused',entryIndex:count,timings};
+ return {list,state};
+}
+for(const format of ['full','half','custom'])test('M16-005: '+format+' live projection rejects a confirmed run shorter than its target',()=>{
+ const s=sim(format),{list,state}=liveFixture(s,1);list[0].entry.hyroxInput.meters='100';const before=JSON.stringify({s,list,state});
+ const z=r.liveInfo(state,list,1,s);assert.equal(z.projection,null);assert.equal(z.checkpoint,null);assert.ok(z.remaining>=0);assert.equal(JSON.stringify({s,list,state}),before);
+});
+for(const raw of ['', '1001','1.'])test('M16-005: missing, excessive or unfinished confirmed distance '+JSON.stringify(raw)+' cannot imply the full planned course',()=>{
+ const s=sim(),{list,state}=liveFixture(s,1);list[0].entry.hyroxInput.meters=raw;assert.equal(r.liveInfo(state,list,1,s).projection,null);assert.equal(r.liveInfo(state,list,1,s).checkpoint,null);
+});
+test('M16-005: confirmed load and repetition differences suppress projection including the final checkpoint',()=>{
+ const s=sim(),{list,state}=liveFixture(s,4);list[3].entry.hyroxInput.kg='151';assert.equal(r.liveInfo(state,list,1,s).projection,null);
+ const end=liveFixture(s,16);end.list[15].entry.hyroxInput.reps='99';assert.equal(r.liveInfo(end.state,end.list,1,s).projection,null);assert.equal(r.liveInfo(end.state,end.list,1,s).checkpoint,null);
+});
+test('M16-005: valid confirmed quantities in km and decimal-comma kg remain comparable',()=>{
+ const s=sim(),{list,state}=liveFixture(s,4);list[0].item.hyrox.plan.distanceUnit='km';list[0].entry.hyroxInput.meters='1';list[3].entry.hyroxInput.kg='152,0';assert.equal(r.liveInfo(state,list,1,s).projection,5400);assert.equal(r.liveInfo(state,list,1,s).checkpoint,0);
+});
+for(const format of ['full','half','custom'])test('M16-005: '+format+' saved actual quantity mismatch preserves measured time but has no plan finish difference',()=>{
+ const s=sim(format),l=log(s);l.exercises[0].sets[0].hyroxActual.meters=100;const z=r.simulationResult(s,l);
+ assert.equal(z.total,r.simGoal(s));assert.equal(z.targetsMet,false);assert.equal(z.comparableTotal,null);assert.equal(z.delta,null);
+});
+for(const index of [3,11])test('M16-006: changed total/per-hand load basis at part '+index+' invalidates the live course comparison',()=>{
+ const s=sim(),{list,state}=liveFixture(s);list[index].item.hyrox.plan.loadBasis=list[index].item.hyrox.plan.loadBasis==='total'?'per_hand':'total';assert.equal(r.liveInfo(state,list,1,s),null);
 });

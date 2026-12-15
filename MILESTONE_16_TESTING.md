@@ -1,7 +1,7 @@
 # Milestone 16 – HYROX Race Mode (implementation candidate)
 
 Base: published M15 main `a586ab88a9bd6aecf5fcecc69a224a4c74730ab4`.
-Branch: `feature/hyrox-race-mode-m16`. Resource release: `race-20261211-1`.
+Branch: `feature/hyrox-race-mode-m16`. Current resource release: `race-20261211-3`.
 Visible app version, root JSON version 1 and existing storage keys remain unchanged.
 
 ## Scope
@@ -13,7 +13,7 @@ Visible app version, root JSON version 1 and existing storage keys remain unchan
 - Official race results entered manually (not live on the race floor); separate from training logs/Analytics, including optional actual splits, Roxzone, penalty and official total. Unknown values stay null. Comparison is restricted to matched divisions; full comparable simulations can be compared against the latest race in the same class. Half/custom results compare against their own plan only.
 - Additive optional `raceMode.version=1` data with validation and snapshots. Existing training/draft data remains unchanged by editing race goals. PWA update blocked while Race edits are unsaved. Failed saves retain input. Old backups without Race remain valid.
 
-## Automated checks
+## Original implementation checks
 - Node: 1,254 tests passed (25 new tests). Includes official quantities, independent strategies, unknown results and penalty, comparison, simulations, projection, UI controller/storage error, existing Live logging, schema and M15 PWA cache compatibility.
 - `git diff --check`: passed.
 - New `tests/browser-race-mode.py`: Python syntax verified. Attempted Chromium launch failed because `/usr/lib/chromium/chromium` is missing; neither new nor full browser suite is verified in this environment. Complete it in Codex/Codespace before approval.
@@ -50,3 +50,69 @@ Resume uses the newest saved simulation draft; same-session memory-only values a
 - All 21 browser test scripts parse successfully; browser execution remains blocked by the absent Chromium binary. No browser pass claimed.
 - Codex Cloud continues to return HTTP 401; local read-only Codex review also failed to create a sandbox thread (read-only filesystem / bwrap permission restriction). This stabilization review used the available coding workspace, not independent Codex review.
 - `git diff --check` passed. No PR, merge or publication. Independent browser review and physical PC/iPhone tests remain release gates.
+
+## Uavhengig avsluttende teknisk kvalitetssikring
+
+Utgangspunkt: `feature/hyrox-race-mode-m16`, commit `a0cc26acf7a76c78cd7c8883fc130a5d8a86c84a`. Før rettinger bestod **1259/1259 Node-tester og alle 21/21 nettlesertestskript** i dette miljøet. Den tidligere manglende Chromium-kjøringen er dermed gjennomført uavhengig av implementasjonsgjennomgangen. Testene for M16-001–004 er beholdt.
+
+| Funn | Alvorlighet | Bekreftet feil og retting |
+| --- | --- | --- |
+| M16-005 | Middels | En bekreftet arbeidsdel med kortere/ukjent distanse, færre reps eller annen vekt kunne gi et misvisende sluttidsestimat og checkpoint som om hele planmengden var gjennomført. En registrert 100-metersdel av et 1000-metersmål kunne vises som foran skjema. Live-estimat og checkpoint krever nå at faktiske mengder i den bekreftede delen av økten samsvarer med simuleringsplanen. Tilsvarende sammenligning av lagret sluttid mot egen plan undertrykkes ved mengdeavvik, mens faktisk målt tid og alle registrerte verdier beholdes. |
+| M16-006 | Middels | Live gjenkjente endringer i distanse, reps og kg, men ikke endring fra vekt per hånd til totalvekt. Et endret konkurranseoppsett kunne dermed fortsatt få Race-estimat. Vektgrunnlag inngår nå i kontrollen av at øktsnapshotet fortsatt svarer til simuleringsplanen. |
+
+### Rettede beregninger og regresjonsdekning
+
+- 13 nye Node-tester dekker full/halv/egendefinert simulering, manglende/ufullstendige mengder, for kort/lang distanse, last- og repetisjonsavvik, siste checkpoint, km/m-konvertering, desimalkomma og endret vektgrunnlag.
+- Målt treningstid, delresultater og antall bekreftede deler er fortsatt tilgjengelig ved mengdeavvik. Ingen faktisk verdi eller historisk registrering omskrives for å passe målet. Ukjent sammenlignbarhet vises som «–».
+- Den positive M16-002-testen er utstyrt med eksplisitt registrert løpsmengde; de opprinnelige kravene om at manglende eller null målt tid gir ukjent prognose er beholdt. Ingen tidligere tester eller krav er fjernet.
+- `browser-race-mode.py` beholder alle tidligere scenarioer og legger til kvotefeil/retry, ugyldig tid, vern ved navigasjon og PWA-oppdatering, uavhengige A/B/C-planer, egendefinerte mengder/avkryssinger og avbrutt simulering uten lagring.
+- Nye Live-scenarioer kontrollerer målt bakgrunnstid, mengdeavvik, retting av faktiske verdier, endret og gjenopprettet vektgrunnlag, delvis lagring og gjenåpning med samme logg-ID. Konkurranseresultater og treningslogger forblir separate; simuleringen legges ikke til som fast ukeøkt.
+- Gyldig JSON eksporteres og importeres i nettleseren, gammel sikkerhetskopi uten Race-felt valideres, og samme planer/resultater/logger gjenåpnes etter ekte offline-omlasting under appens undermappe. Den eksisterende importpakken tester også eldre sikkerhetskopier.
+- Norsk/engelsk, HTML-lignende egendefinert tekst og skjermbredder 320/375/393/1280 px er inkludert. Native transportavbrudd ved testomlasting håndteres i testserveren; JavaScript-feil fra appen kontrolleres fortsatt eksplisitt.
+
+Ressursversjonen er koordinert til `race-20261211-3` i HTML, PWA-script og service worker. Synlig appversjon, JSON-format, lagringsnøkler, løpsplaner og treningshistorikk endres ikke av rettingene. Beregningsendringene finnes bare i den lesende Race-projeksjonen.
+
+### Endelige testresultater etter retting
+
+- **1272/1272 Node-tester bestod**, 0 feil og 0 hoppet over. Alle 1259 tidligere tester er beholdt; 13 nye regresjonstester er lagt til. Race-beregningstesten har **39/39 bestått**.
+- **21/21 nettlesertestskript bestod** i en full ny kjøring etter rettingene. Alle tidligere nettleserscenarioer er beholdt.
+- Den utvidede Race-testen bestod ved **320, 375, 393 og 1280 px**, uten app-JavaScript-feil eller horisontal siderulling, inkludert norsk/engelsk, lagringsfeil/retry, uferdig tid, A/B/C, egendefinerte simuleringsvalg, Live, samme historikk-ID, JSON-rundtur og offline.
+- I tillegg bestod 36 separate A/B/C-kontroller av full, halv og egendefinert simuleringsprognose. Målt tid + gjenværende arbeidsmål + gjenværende overgangsbudsjett ga forventet resultat, og datagrunnlaget var identisk før/etter beregningen. Disse kontrollene kommer utenom antallet vedlikeholdte Node-tester.
+- Hele pakken omfatter eksisterende øktbyggere, HYROX, distanseintervaller, Live Workout 2.0, historikk, kladder, Analytics, uke-/flerukersplanlegging, bibliotek, Fuel, Smart Program Builder og offline/PWA.
+- `git diff --check` bestod. De testede appressursene er kontrollert uendret etter fullkjøringen. HTML/PWA/service-worker-diffene inneholder bare koordinert ressursversjon, `race-20261211-3`.
+- Ingen kritiske gjenstående funn i de testede scenarioene. Anbefaling: klar for målrettet manuell PC-/iPhone-testing før videre godkjenning.
+- Endringene ligger lokalt på samme feature-branch med utgangspunkt i `a0cc26a`. Ingen commit, push, PR, merge eller publisering er utført i denne runden. `main` er ikke endret.
+
+Alle nettleserskript som bestod:
+
+- `tests/browser-advanced-interval-builder.py`
+- `tests/browser-available-training-days.py`
+- `tests/browser-drafts-distance.py`
+- `tests/browser-exercise-library.py`
+- `tests/browser-free-workout-builder.py`
+- `tests/browser-fuel.py`
+- `tests/browser-history.py`
+- `tests/browser-hyrox-exercise-picker.py`
+- `tests/browser-hyrox-round-builder.py`
+- `tests/browser-import.py`
+- `tests/browser-live-workout.py`
+- `tests/browser-logging-cards-shortened.py`
+- `tests/browser-multiweek-programs.py`
+- `tests/browser-offline-pwa.py`
+- `tests/browser-performance-analytics.py`
+- `tests/browser-personal-smart-program.py`
+- `tests/browser-premium-ux.py`
+- `tests/browser-race-mode.py`
+- `tests/browser-week-planning.py`
+- `tests/browser-workout-cards.py`
+- `tests/browser-workout-management.py`
+
+### Målrettet manuell etterkontroll
+
+- [ ] Full/halv/egendefinert simulering: bekreft for kort distanse eller annen belastning. Sluttidsestimat og checkpoint skal være ukjent, mens mål og faktisk målt tid beholdes.
+- [ ] Rett faktisk mengde til planmengden. Estimat skal bli tilgjengelig igjen når resten av grunnlaget er gyldig.
+- [ ] Kontroller vekt per hånd/totalvekt og at en endret økt ikke fremstår som direkte sammenlignbar med den opprinnelige planen.
+- [ ] Opprett/rediger planer og resultater, prøv ugyldige og uferdige felt, avbryt og simuler lagringsfeil. Eksisterende data og ulagrede felt skal bestå.
+- [ ] Gjenta Live-bakgrunn/låst skjerm, offline og JSON-gjenoppretting i Safari og installert PWA på fysisk iPhone.
+
+Begrensninger: Chromium-kjøring og simulerte synlighet-/klokkehendelser verifiserer ikke faktisk iOS-bakgrunnskjøring eller lyd under låst skjerm. Prognosen er målt tid pluss gjenværende mål og overgangsbudsjett, ikke en fysiologisk prestasjonsmodell. Gjeldende arrangementsregler må fortsatt kontrolleres mot regelboken. Ingen PR, merge eller publisering inngår i denne kvalitetssikringen.

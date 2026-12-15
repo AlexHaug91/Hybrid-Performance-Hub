@@ -61,6 +61,12 @@
  function simGoal(s){return sum(s.parts.map(p=>p.runSeconds+p.stationSeconds))+s.roxGoal}
  function estimate(s,completed,elapsed,transition,current=0){validateSimulation(s);const targets=s.parts.flatMap(p=>[p.runSeconds,p.stationSeconds]);assert(integer(completed,0,targets.length)&&[elapsed,transition,current].every(n=>Number.isFinite(n)&&n>=0));if(completed===targets.length)return elapsed;return elapsed+sum(targets.slice(completed))-Math.min(targets[completed],current)+Math.max(0,s.roxGoal-transition)}
  function makeWorkout(s,makeId,day){validateSimulation(s);const rounds=[],exercises=[];for(const p of s.parts){const roundId=makeId('round');rounds.push({id:roundId});for(const [station,meters,reps,kg,seconds,name] of [['run',p.runMeters,null,null,p.runSeconds,'Løping'],[p.station,p.meters,p.reps,p.kg,p.stationSeconds,names[p.index]]])exercises.push({name,dose:'',target:'',unit:'',hyrox:{partId:makeId('part'),roundId,section:'round',station,customName:false,plan:{meters,seconds,reps,kg,sets:1,speedKmh:null,distanceUnit:'m',speedUnit:'km/t',loadBasis:station==='farmers'?'per_hand':'total'}}})};return {id:s.workoutId,title:s.snapshot.title+' · '+({full:'Full HYROX',half:'Half HYROX',custom:'Custom HYROX'}[s.format]),day,location:'',focus:'HYROX',description:'Race Simulation',mode:'hyrox_rounds',programOnly:true,hyroxRounds:{rounds,restSeconds:0},exercises}}
+ function matchesQuantities(actual,expected){return obj(actual)&&['meters','reps','kg'].every(k=>expected[k]===null||Number.isFinite(actual[k])&&Math.abs(actual[k]-expected[k])<=1e-9*Math.max(1,expected[k]))}
+ function liveQuantities(p){
+  const raw=p.entry.hyroxInput;if(!obj(raw))return null;
+  const read=k=>{const s=typeof raw[k]==='string'?raw[k].trim().replace(',','.'):'';return /^\d+(?:\.\d+)?$/.test(s)&&Number.isFinite(Number(s))?Number(s):null};
+  const meters=read('meters');return {meters:meters===null?null:meters*(p.item.hyrox.plan.distanceUnit==='km'?1000:1),reps:read('reps'),kg:read('kg')};
+ }
  function simulationResult(s,log){
   validateSimulation(s);if(!log||log.type!==s.workoutId)return null;
   const sets=(log.exercises||[]).flatMap(e=>(e.sets||[]).map(x=>({station:e.hyrox?.station,plan:e.hyrox?.plan,x})));
@@ -72,7 +78,8 @@
   // entries or parts timed outside Live. Do not compare that with a full race.
   const phases=log.liveTiming?.phases;
   const measured=completed===sets.length&&total!==null&&rox!==null&&times.every((t,i)=>t!==null&&Number.isFinite(phases?.[i])&&phases[i]>0&&Math.round(phases[i]/1000)===t)&&Math.abs(sum(times.map((_,i)=>phases[i]))+log.liveTiming.transitionMs-log.liveTiming.elapsedMs)<=1;
-  return {times,completed,rox,total,comparableTotal:measured?total:null,confirmedAll:completed===sets.length,targetsMet:sets.every(({x},i)=>x.done&&!x.skipped&&['meters','reps','kg'].every(k=>expected[i][k]===null||x.hyroxActual?.[k]===expected[i][k])),goal:simGoal(s),delta:measured?total-simGoal(s):null};
+  const targetsMet=sets.every(({x},i)=>x.done&&!x.skipped&&matchesQuantities(x.hyroxActual,expected[i])),comparable=measured&&targetsMet;
+  return {times,completed,rox,total,comparableTotal:comparable?total:null,confirmedAll:completed===sets.length,targetsMet,goal:simGoal(s),delta:comparable?total-simGoal(s):null};
  }
  function compareSimulation(s,log,r){validateSimulation(s);validateResult(r);const z=simulationResult(s,log);if(s.format!=='full'||s.snapshot.division!==r.snapshot.division||s.snapshot.rulebook!==r.snapshot.rulebook||!z?.confirmedAll||!z.targetsMet||z.times.some(t=>t===null))return null;const d=(a,b)=>a===null||b===null?null:a-b;return {total:d(z.comparableTotal,resultSummary(r).total),rox:d(z.comparableTotal===null?null:z.rox,r.rox),runs:r.runs.map((x,i)=>d(z.times[2*i],x)),stations:r.stations.map((x,i)=>d(z.times[2*i+1],x))}}
  function simulationComparison(s,l,rs){const r=rs.find(r=>r.snapshot.division===s.snapshot.division),d=r&&compareSimulation(s,l,r);if(!d)return '';return '<details><summary>'+esc(label('Mot siste konkurranse i samme klasse','Vs latest race in same division'))+'</summary><p>'+esc(r.snapshot.title)+' · '+esc(r.date)+' · '+esc(label('Trening minus konkurranse (inkl. eventuell straff i offisiell tid)','Training minus race (official time includes any penalty)'))+': '+delta(d.total)+' · Roxzone '+delta(d.rox)+'</p>'+names.map((n,i)=>'<div class="race-split"><span>'+esc(label('Løp','Run'))+' '+(i+1)+'</span><strong>'+delta(d.runs[i])+'</strong></div><div class="race-split"><span>'+esc(n)+'</span><strong>'+delta(d.stations[i])+'</strong></div>').join('')+'</details>'}
@@ -115,15 +122,16 @@
  function liveInfo(state,list,now,s){
   if(!s||state.mode!=='hyrox'||!Number.isFinite(state.transitionMs))return null;
   const expected=s.parts.flatMap(p=>[{station:'run',meters:p.runMeters,reps:null,kg:null,seconds:p.runSeconds},{station:p.station,meters:p.meters,reps:p.reps,kg:p.kg,seconds:p.stationSeconds}]);
-  if(list.length!==expected.length||list.some((p,i)=>p.item.hyrox?.station!==expected[i].station||['meters','reps','kg','seconds'].some(k=>p.item.hyrox?.plan[k]!==expected[i][k])))return null;
+  if(list.length!==expected.length||list.some((p,i)=>p.item.hyrox?.station!==expected[i].station||p.item.hyrox?.plan.loadBasis!==(expected[i].station==='farmers'?'per_hand':'total')||['meters','reps','kg','seconds'].some(k=>p.item.hyrox?.plan[k]!==expected[i][k])))return null;
   const active=state.status==='active'&&state.clockAt?Math.max(0,now-state.clockAt):0;
   const elapsed=(state.elapsedMs+active)/1000,transition=(state.transitionMs+(state.transition?active:0))/1000;
   let prefix=0;while(prefix<list.length&&list[prefix].entry.done&&!list[prefix].entry.skipped)prefix++;
   const completed=list.filter(x=>x.entry.done&&!x.entry.skipped).length,targets=expected.map(x=>x.seconds);
   const measured=state.timings||{},known=prefix>0&&Array.from({length:prefix},(_,i)=>Number.isFinite(measured[i])).every(Boolean);
-  const checkpoint=known&&Array.from({length:prefix},(_,i)=>measured[i]).every(n=>n>0)?sum(Array.from({length:prefix},(_,i)=>measured[i]/1000))-sum(targets.slice(0,prefix)):null;
+  const quantitiesKnown=Array.from({length:prefix},(_,i)=>matchesQuantities(liveQuantities(list[i]),expected[i])).every(Boolean);
+  const checkpoint=quantitiesKnown&&known&&Array.from({length:prefix},(_,i)=>measured[i]).every(n=>n>0)?sum(Array.from({length:prefix},(_,i)=>measured[i]/1000))-sum(targets.slice(0,prefix)):null;
   const completeTiming=prefix===0||known&&Array.from({length:prefix},(_,i)=>measured[i]).every(n=>n>0)&&sum(Array.from({length:prefix},(_,i)=>measured[i]))+transition*1000<=elapsed*1000+1;
-  const valid=completeTiming&&completed===prefix&&!list.some(p=>p.entry.skipped)&&((prefix===list.length)||(state.status!=='review'&&state.entryIndex===prefix));
+  const valid=quantitiesKnown&&completeTiming&&completed===prefix&&!list.some(p=>p.entry.skipped)&&((prefix===list.length)||(state.status!=='review'&&state.entryIndex===prefix));
   const projection=valid?estimate(s,prefix,elapsed,transition,state.transition?0:(state.phaseElapsedMs+active)/1000):null;
   return {completed,checkpoint,projection,remaining:Math.max(0,simGoal(s)-elapsed)};
  }
