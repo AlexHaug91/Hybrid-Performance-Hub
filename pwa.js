@@ -1,6 +1,6 @@
 'use strict';
 (() => {
- const RELEASE = 'insights-20261215-1';
+ const RELEASE = 'insights-20261215-2';
  const RETURN_KEY='hybrid_pwa_update_return',HELP_KEY='hybrid_pwa_transfer_help_seen';
  const formSelectors={nutrition:'#fuelLegacy input,#fuelLegacy textarea',settings:'[id^="setting"]',pro:'#proGoals input'};
  const baselines=new WeakMap();

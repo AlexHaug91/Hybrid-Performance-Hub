@@ -64,3 +64,23 @@ test('M17 comparable time review requires three distinct days in both periods an
  const a=perf({logs},30),b=perf({logs:logs.slice(1)},30);
  assert.equal(A.focusInsight(a,null).kind,'reviewTime');assert.equal(A.focusInsight(a,null).current,310);assert.equal(A.focusInsight(b,null).kind,'neutral');
 });
+for(const unit of ['kg','kg/hånd','kg inkl. slede'])test('M17-001: zero-rep attempts cannot become load records or achieve goals in '+unit,()=>{
+ const source={logs:[log('a',old,[weight(80,5,unit)]),log('failed',recent,[weight(200,0,unit)])],performanceGoals:model(goal('load','name:benkpress|'+unit,100))},before=JSON.stringify(source);
+ const a=perf(source),record=a.book.find(p=>p.kind==='load');
+ assert.equal(record.value,80);assert.equal(record.date,old);assert.equal(a.goals[0].actual,80);assert.equal(a.goals[0].achieved,false);assert.equal(a.newRecords.filter(p=>p.kind==='load').length,0);
+ assert.equal(a.current.strength.find(p=>p.logId==='failed').kg,200);assert.equal(a.current.strength.find(p=>p.logId==='failed').reps,0);assert.equal(JSON.stringify(source),before);
+});
+test('M17-001: only zero-rep attempts leave load progress unknown rather than inventing a best lift',()=>{
+ const a=perf({logs:[log('failed',recent,[weight(200,0)])],performanceGoals:model(goal('load','name:benkpress|kg',100))});
+ assert.equal(a.book.filter(p=>p.kind==='load').length,0);assert.equal(a.goals[0].actual,null);assert.equal(a.goals[0].ratio,null);assert.equal(a.goals[0].achieved,false);
+});
+test('M17-001: successful single reps and legacy unknown reps still provide recorded-load records',()=>{
+ const a=perf({logs:[log('legacy',old,[weight(90,null)]),log('success',recent,[weight(100,1)])],performanceGoals:model(goal('load','name:benkpress|kg',100))});
+ const record=a.book.find(p=>p.kind==='load');assert.equal(record.value,100);assert.equal(record.previous.value,90);assert.equal(a.goals[0].achieved,true);
+});
+test('M17-001: deleting, correcting and reopening a result recalculates records and goals without cached success',()=>{
+ const source={logs:[log('a',old,[weight(80,5)]),log('attempt',recent,[weight(200,0)])],performanceGoals:model(goal('load','name:benkpress|kg',100))};
+ assert.equal(perf(source).goals[0].actual,80);source.logs.shift();assert.equal(perf(source).goals[0].actual,null);
+ source.logs[0].exercises[0].sets[0].qty=1;assert.equal(perf(source).goals[0].actual,200);assert.equal(perf(source).goals[0].achieved,true);
+ source.logs[0].status='partial';assert.equal(perf(source).goals[0].actual,null);assert.equal(source.performanceGoals.items[0].target,100);
+});
